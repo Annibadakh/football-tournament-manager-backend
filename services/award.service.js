@@ -2,6 +2,7 @@ const { sequelize } = require("../models");
 const matchRepository = require("../repositories/match.repository");
 const statsRepository = require("../repositories/stats.repository");
 const teamRepository = require("../repositories/team.repository");
+const userRepository = require("../repositories/user.repository");
 const tournamentRepository = require("../repositories/tournament.repository");
 const storageService = require("./storage.service");
 const {
@@ -9,7 +10,7 @@ const {
   findManageableTournament,
   findViewableTournament,
 } = require("./tournamentAccess.service");
-const { getStandings } = require("./live.service");
+const { getStandings } = require("./standings.service");
 const ApiError = require("../utils/ApiError");
 const { individualAwards, teamPlacings } = require("../utils/awards");
 const { AWARD_TYPE } = require("../constants/award.constants");
@@ -125,10 +126,7 @@ const createCustomAward = async (actor, tournamentId, { title, teamId, playerId 
   let team = null;
   let userId = null;
   if (playerId) {
-    const user = await sequelize.models.User.findOne({
-      where: { uuid: playerId },
-      attributes: ["id"],
-    });
+    const user = await userRepository.findUserByUuid(playerId);
     const membership = user && (await teamRepository.findLockingMembership(tournament.id, user.id));
     if (!membership || membership.status !== MEMBER_STATUS.ACTIVE)
       throw fieldError("playerId", "Choose a player from this tournament's squads");

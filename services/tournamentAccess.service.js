@@ -1,3 +1,4 @@
+const liveRepository = require("../repositories/live.repository");
 const tournamentRepository = require("../repositories/tournament.repository");
 const ApiError = require("../utils/ApiError");
 const { ACCOUNT_ROLE } = require("../constants/user.constants");
@@ -38,7 +39,14 @@ const assertViewable = (user, tournament) => {
   return tournament;
 };
 
+// Organizer/admin, or an active scorer of this tournament
+const canScore = async (user, tournament) =>
+  Boolean(user) &&
+  (canManageTournament(user, tournament) ||
+    (await liveRepository.isActiveScorer(tournament.id, user.id)));
+
 module.exports = {
+  canScore,
   isAdmin,
   canManageTournament,
   findManageableTournament,

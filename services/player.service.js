@@ -1,4 +1,4 @@
-const { Place, UserPosition } = require("../models");
+const placeRepository = require("../repositories/place.repository");
 const userRepository = require("../repositories/user.repository");
 const storageService = require("./storage.service");
 const placeService = require("./place.service");
@@ -29,23 +29,14 @@ const searchPlayers = async (query) => {
   const empty = { items: [], meta: buildPaginationMeta({ ...pagination, total: 0 }) };
   let cityPlaceId;
   if (query.cityId) {
-    const city = await Place.findOne({ where: { uuid: query.cityId }, attributes: ["id"] });
+    const city = await placeRepository.findPlaceByUuid(query.cityId);
     if (!city) return empty;
     cityPlaceId = city.id;
   }
-  const userIds = query.positionId
-    ? (
-        await UserPosition.findAll({
-          where: { positionId: query.positionId },
-          attributes: ["userId"],
-        })
-      ).map((row) => row.userId)
-    : undefined;
-  if (userIds && !userIds.length) return empty;
   const { rows, count } = await userRepository.findVerifiedPlayersPage({
     search: query.search,
     cityPlaceId,
-    userIds,
+    positionId: query.positionId,
     ...pagination,
   });
   return {

@@ -26,8 +26,9 @@ const findPaymentByOrderId = (gatewayOrderId, { transaction, lock = false } = {}
   Payment.findOne({ where: { gatewayOrderId }, transaction, ...lockOption(transaction, lock) });
 
 // An unpaid order for the same amount can be reused when the captain retries
-const findOpenOnlinePayment = (teamId, amount) =>
+const findOpenOnlinePayment = (teamId, amount, { transaction } = {}) =>
   Payment.findOne({
+    transaction,
     where: {
       teamId,
       method: PAYMENT_METHOD.ONLINE,

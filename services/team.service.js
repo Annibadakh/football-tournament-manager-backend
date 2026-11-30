@@ -1,6 +1,7 @@
 const { sequelize } = require("../models");
 const config = require("../config/env");
 const logger = require("../config/logger");
+const matchRepository = require("../repositories/match.repository");
 const paymentRepository = require("../repositories/payment.repository");
 const teamRepository = require("../repositories/team.repository");
 const inviteRepository = require("../repositories/invite.repository");
@@ -452,6 +453,11 @@ const removeTeam = async (actor, teamUuid) => {
     }
     if (!LIVE_TEAM_STATUSES.includes(team.status))
       throw ApiError.conflict("This team is no longer in the tournament");
+    // A removed team would leave matches with an empty squad
+    if (await matchRepository.countTeamMatches(team.id, { transaction }))
+      throw ApiError.conflict(
+        "This team is in the fixtures. Delete or regenerate the fixtures first, or cancel its matches.",
+      );
     await releaseTeam(team, TEAM_STATUS.REMOVED, actor, { transaction });
   });
 };

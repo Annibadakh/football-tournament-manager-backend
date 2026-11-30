@@ -1,6 +1,6 @@
 const { escapeLike } = require("../utils/sql");
 const { ACCOUNT_ROLE, ACCOUNT_STATUS } = require("../constants/user.constants");
-const { Op } = require("sequelize");
+const { Op, literal } = require("sequelize");
 const { User, Position, Place } = require("../models");
 const { PLACE_ATTRIBUTES } = require("./place.repository");
 
@@ -68,12 +68,18 @@ const findUsersPage = ({ search, accountRole, accountStatus, limit, offset, orde
 };
 
 // Verified players only; contact details are never selected
-// Directory / squad search; userIds narrows to players with a given position
-const findVerifiedPlayersPage = ({ search, cityPlaceId, userIds, limit, offset }) => {
+// Directory / squad search; the position filter runs in SQL (EXISTS), never loading ids into memory
+const findVerifiedPlayersPage = ({ search, cityPlaceId, positionId, limit, offset }) => {
   const where = { accountRole: ACCOUNT_ROLE.MEMBER, accountStatus: ACCOUNT_STATUS.VERIFIED };
   if (search) where.fullName = { [Op.like]: `%${escapeLike(search)}%` };
   if (cityPlaceId) where.cityPlaceId = cityPlaceId;
-  if (userIds) where.id = userIds;
+  if (positionId) {
+    where[Op.and] = [
+      literal(
+        `EXISTS (SELECT 1 FROM user_positions up WHERE up.user_id = \`User\`.\`id\` AND up.position_id = ${Number(positionId)})`,
+      ),
+    ];
+  }
   return User.findAndCountAll({
     where,
     attributes: ["id", "uuid", "fullName", "photoKey", "accountStatus", "dateOfBirth"],

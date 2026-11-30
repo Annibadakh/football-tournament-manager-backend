@@ -67,6 +67,19 @@ const countStartedMatches = (tournamentId, { transaction } = {}) =>
     transaction,
   });
 
+// Matches (not cancelled) a team appears in
+const countTeamMatches = (teamId, { transaction } = {}) =>
+  Match.count({
+    where: {
+      status: { [Op.ne]: MATCH_STATUS.CANCELLED },
+      [Op.or]: [{ homeTeamId: teamId }, { awayTeamId: teamId }],
+    },
+    transaction,
+  });
+
+const countLiveMatches = (tournamentId) =>
+  Match.count({ where: { tournamentId, status: MATCH_STATUS.LIVE } });
+
 const deleteMatches = async (tournamentId, { transaction }) => {
   // Clear self-references first so rows can go in any order
   await Match.update({ nextMatchId: null }, { where: { tournamentId }, transaction });
@@ -139,6 +152,8 @@ module.exports = {
   replaceGroups,
   countMatches,
   countStartedMatches,
+  countTeamMatches,
+  countLiveMatches,
   deleteMatches,
   createMatch,
   updateMatch,

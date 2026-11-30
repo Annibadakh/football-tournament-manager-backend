@@ -1,5 +1,8 @@
 const fixtureService = require("../services/fixture.service");
+const scheduleService = require("../services/matchSchedule.service");
 const liveService = require("../services/live.service");
+const standingsService = require("../services/standings.service");
+const cardNoticeService = require("../services/cardNotice.service");
 const { sendSuccess } = require("../utils/apiResponse");
 const { HTTP_STATUS } = require("../constants/common.constants");
 
@@ -38,7 +41,7 @@ const deleteFixtures = async (req, res) =>
   });
 
 const scheduleMatches = async (req, res) => {
-  const data = await fixtureService.scheduleMatches(req.user, params(req).tournamentId, body(req));
+  const data = await scheduleService.scheduleMatches(req.user, params(req).tournamentId, body(req));
   sendSuccess(res, {
     data,
     message: data.unscheduledCount
@@ -55,7 +58,7 @@ const listMatches = async (req, res) =>
 
 const addMatch = async (req, res) =>
   sendSuccess(res, {
-    data: await fixtureService.addMatch(req.user, params(req).tournamentId, body(req)),
+    data: await scheduleService.addMatch(req.user, params(req).tournamentId, body(req)),
     message: "Match added",
     status: HTTP_STATUS.CREATED,
   });
@@ -125,19 +128,19 @@ const cancelMatch = async (req, res) =>
 
 const getStandings = async (req, res) =>
   sendSuccess(res, {
-    data: await liveService.getStandings(req.user, params(req).tournamentId),
+    data: await standingsService.getStandings(req.user, params(req).tournamentId),
     message: "Standings fetched",
   });
 
 const getLeaders = async (req, res) =>
   sendSuccess(res, {
-    data: await liveService.getLeaders(req.user, params(req).tournamentId),
+    data: await standingsService.getLeaders(req.user, params(req).tournamentId),
     message: "Leaders fetched",
   });
 
 const listCardNotices = async (req, res) =>
   sendSuccess(res, {
-    data: await liveService.listCardNotices(
+    data: await cardNoticeService.listCardNotices(
       req.user,
       params(req).tournamentId,
       req.validated.query,
@@ -147,7 +150,7 @@ const listCardNotices = async (req, res) =>
 
 const handleCardNotice = async (req, res) =>
   sendSuccess(res, {
-    data: await liveService.handleCardNotice(req.user, params(req).noticeId),
+    data: await cardNoticeService.handleCardNotice(req.user, params(req).noticeId),
     message: "Notice marked as handled",
   });
 
@@ -159,13 +162,13 @@ const listMyScoringMatches = async (req, res) =>
 
 const updateMatch = async (req, res) =>
   sendSuccess(res, {
-    data: await fixtureService.updateMatch(req.user, params(req).matchId, body(req)),
+    data: await scheduleService.updateMatch(req.user, params(req).matchId, body(req)),
     message: "Match updated",
   });
 
 const deleteMatch = async (req, res) =>
   sendSuccess(res, {
-    data: await fixtureService.deleteMatch(req.user, params(req).matchId),
+    data: await scheduleService.deleteMatch(req.user, params(req).matchId),
     message: "Match deleted",
   });
 

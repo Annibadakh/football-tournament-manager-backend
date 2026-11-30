@@ -169,27 +169,32 @@ const createPaymentOrder = async (user, teamUuid) => {
   const charges = computeCharges(team.tournament.entryFee);
   const amount = toRupees(charges.totalPaise);
 
-  // Retrying reuses the open order while the amount is unchanged
-  let payment = await paymentRepository.findOpenOnlinePayment(team.id, amount);
-  if (!payment) {
+  // Retrying reuses the open order; the team row lock makes a double click wait and reuse it too
+  const payment = await sequelize.transaction(async (transaction) => {
+    await teamRepository.findTeamById(team.id, { transaction, lock: true });
+    const open = await paymentRepository.findOpenOnlinePayment(team.id, amount, { transaction });
+    if (open) return open;
     const order = await gateway.createOrder({
       amountPaise: charges.totalPaise,
       receipt: `team-${team.id}-${Date.now()}`,
       notes: { teamId: team.uuid, tournamentId: team.tournament.uuid },
     });
-    payment = await paymentRepository.createPayment({
-      teamId: team.id,
-      tournamentId: team.tournamentId,
-      method: PAYMENT_METHOD.ONLINE,
-      status: PAYMENT_STATUS.CREATED,
-      entryFee: toRupees(charges.entryFeePaise),
-      convenienceFee: toRupees(charges.convenienceFeePaise),
-      amount,
-      currency: PAYMENT_RULES.CURRENCY,
-      gatewayOrderId: order.orderId,
-      paidByUserId: user.id,
-    });
-  }
+    return paymentRepository.createPayment(
+      {
+        teamId: team.id,
+        tournamentId: team.tournamentId,
+        method: PAYMENT_METHOD.ONLINE,
+        status: PAYMENT_STATUS.CREATED,
+        entryFee: toRupees(charges.entryFeePaise),
+        convenienceFee: toRupees(charges.convenienceFeePaise),
+        amount,
+        currency: PAYMENT_RULES.CURRENCY,
+        gatewayOrderId: order.orderId,
+        paidByUserId: user.id,
+      },
+      { transaction },
+    );
+  });
 
   return {
     paymentId: payment.uuid,

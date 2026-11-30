@@ -1,5 +1,5 @@
 const { escapeLike } = require("../utils/sql");
-const { Op, col, fn, where: sqlWhere } = require("sequelize");
+const { Op, col, fn, literal, where: sqlWhere } = require("sequelize");
 const {
   AgeGroup,
   GameFormat,
@@ -9,7 +9,7 @@ const {
   TournamentGround,
   User,
 } = require("../models");
-const { PLACE_ATTRIBUTES, toPointFn } = require("./place.repository");
+const { PLACE_ATTRIBUTES, boundingBoxSql, toPointFn } = require("./place.repository");
 
 const CATEGORY_ATTRIBUTES = ["id", "code", "name"];
 
@@ -71,6 +71,12 @@ const findTournamentsPage = async ({ filters, search, near, limit, offset, order
       toPointFn(near.latitude, near.longitude),
     );
     attributes.include.push([distance, "distanceMeters"]);
+    // Index-friendly rectangle first, then the exact radius
+    conditions.push(
+      literal(
+        boundingBoxSql(near.latitude, near.longitude, near.radiusMeters, "`venue`.`location`"),
+      ),
+    );
     conditions.push(sqlWhere(distance, { [Op.lte]: near.radiusMeters }));
   }
 

@@ -15,10 +15,9 @@ const {
 } = require("./tournamentAccess.service");
 const ApiError = require("../utils/ApiError");
 const { buildPagination, buildPaginationMeta } = require("../utils/pagination");
-const { matchSettingsOf } = require("./fixture.service");
+const { matchSettingsOf } = require("./fixtureCommon.service");
 const awardService = require("./award.service");
-const { Match } = require("../models");
-const { MATCH_STATUS } = require("../constants/match.constants");
+const matchRepository = require("../repositories/match.repository");
 const {
   ADMIN_ONLY_FIELDS,
   NEAR_ME,
@@ -284,7 +283,7 @@ const changeTournamentStatus = async (actor, identifier, { status }) => {
   if (status === TOURNAMENT_STATUS.REGISTRATION_OPEN) assertReadyForRegistration(tournament);
   if (
     status === TOURNAMENT_STATUS.COMPLETED &&
-    (await Match.count({ where: { tournamentId: tournament.id, status: MATCH_STATUS.LIVE } }))
+    (await matchRepository.countLiveMatches(tournament.id))
   )
     throw ApiError.conflict("Finish or cancel the live matches before completing the tournament");
 

@@ -1,21 +1,22 @@
+// Live scoring: clock, events, undo, results, knockout advancement and match reads
 const { sequelize } = require("../models");
 const liveRepository = require("../repositories/live.repository");
 const matchRepository = require("../repositories/match.repository");
 const tournamentRepository = require("../repositories/tournament.repository");
+const userRepository = require("../repositories/user.repository");
 const storageService = require("./storage.service");
 const streamService = require("./stream.service");
-const {
-  assertViewable,
-  canManageTournament,
-  findViewableTournament,
-} = require("./tournamentAccess.service");
-const { matchSettingsOf, presentMatch } = require("./fixture.service");
+const { createCardNotices, presentNotice } = require("./cardNotice.service");
+const { groupTables } = require("./standings.service");
+const { assertViewable, canManageTournament, canScore } = require("./tournamentAccess.service");
+const { matchSettingsOf, presentMatch } = require("./fixtureCommon.service");
 const ApiError = require("../utils/ApiError");
-const { ACCOUNT_STATUS } = require("../constants/user.constants");
 const ml = require("../utils/matchLogic");
+const { presentPerson } = require("../utils/person");
+const { ACCOUNT_STATUS } = require("../constants/user.constants");
+const { TEAM_STATUS } = require("../constants/team.constants");
 const { TOURNAMENT_FORMAT, TOURNAMENT_STATUS } = require("../constants/tournament.constants");
 const {
-  CARD_NOTICE_REASON,
   DECIDED_BY,
   FIXTURE_RULES,
   MATCH_EVENT_TYPE,
@@ -33,20 +34,12 @@ const DONE_STATUSES = [
   MATCH_STATUS.FORFEIT,
   MATCH_STATUS.CANCELLED,
 ];
-const LEADERS_LIMIT = 10;
+
 const CONSOLE_LOG_LIMIT = 30;
 
 const fieldError = (field, message) => ApiError.badRequest(message, [{ field, message }]);
 
 // ---------- presenters ----------
-
-// isVerified tells the UI whether a public profile exists
-const presentPerson = (user) =>
-  user && {
-    id: user.uuid,
-    fullName: user.fullName,
-    isVerified: user.accountStatus === ACCOUNT_STATUS.VERIFIED,
-  };
 
 const presentEvent = (event) => ({
   id: event.uuid,
@@ -63,27 +56,6 @@ const presentEvent = (event) => ({
   isSecondYellow: event.isSecondYellow,
   createdAt: event.createdAt,
 });
-
-const presentNotice = (notice) => ({
-  id: notice.uuid,
-  reason: notice.reason,
-  yellowCount: notice.yellowCount,
-  player: presentPerson(notice.player),
-  team: notice.team && { id: notice.team.uuid, name: notice.team.name },
-  sourceMatch: notice.sourceMatch && {
-    id: notice.sourceMatch.uuid,
-    matchNumber: notice.sourceMatch.matchNumber,
-  },
-  handledAt: notice.handledAt,
-  createdAt: notice.createdAt,
-});
-
-// ---------- access ----------
-
-const canScore = async (user, tournament) =>
-  Boolean(user) &&
-  (canManageTournament(user, tournament) ||
-    (await liveRepository.isActiveScorer(tournament.id, user.id)));
 
 const loadMatch = async (matchUuid) => {
   const match = await matchRepository.findMatchByUuid(matchUuid);
@@ -156,6 +128,8 @@ const changePeriod = async (actor, matchUuid, { period }) => {
       throw ApiError.conflict("Start the tournament before starting matches");
     if (!match.homeTeamId || !match.awayTeamId)
       throw ApiError.conflict("Both teams must be known before kick-off");
+    if ([match.homeTeam, match.awayTeam].some((team) => team.status !== TEAM_STATUS.CONFIRMED))
+      throw ApiError.conflict("Both teams must still be confirmed in the tournament");
   }
   if (period === MATCH_PERIOD.EXTRA_FIRST_HALF && match.stage !== MATCH_STAGE.KNOCKOUT)
     throw fieldError("period", "Extra time is only played in knockout matches");
@@ -353,32 +327,6 @@ const advanceKnockout = async (match, winnerTeamId, { transaction }) => {
   }
 };
 
-// Group tables, keyed by group name, from group-stage matches
-const groupTables = async (tournament, { transaction } = {}) => {
-  const groups = await matchRepository.findGroups(tournament.id, { transaction });
-  const matches = await matchRepository.findMatches(
-    tournament.id,
-    { stage: MATCH_STAGE.GROUP },
-    { transaction },
-  );
-  const points = {
-    win: tournament.pointsWin,
-    draw: tournament.pointsDraw,
-    loss: tournament.pointsLoss,
-  };
-  return {
-    matches,
-    tables: groups.map((group) => ({
-      group,
-      rows: ml.computeStandings(
-        group.groupTeams.map((groupTeam) => groupTeam.team),
-        matches.filter((match) => match.groupId === group.id),
-        points,
-      ),
-    })),
-  };
-};
-
 // When every group match is over, "A1"/"B2" seeds in the bracket become real teams
 const fillKnockoutFromGroups = async (tournament, { transaction }) => {
   if (tournament.tournamentFormat !== TOURNAMENT_FORMAT.GROUP_KNOCKOUT) return;
@@ -408,53 +356,6 @@ const fillKnockoutFromGroups = async (tournament, { transaction }) => {
 };
 
 // ---------- results ----------
-
-// Red cards and yellow thresholds from a finished match become notices for the next match
-const createCardNotices = async (match, tournament) => {
-  const events = await liveRepository.findMatchEvents(match.id);
-  const reds = events.filter((event) => event.type === MATCH_EVENT_TYPE.RED_CARD);
-  for (const red of reds) {
-    await liveRepository.createNoticeIfMissing({
-      tournamentId: tournament.id,
-      teamId: red.teamId,
-      userId: red.playerUserId,
-      reason: CARD_NOTICE_REASON.RED_CARD,
-      sourceMatchId: match.id,
-    });
-  }
-  const yellowPlayers = [
-    ...new Map(
-      events
-        .filter((event) => event.type === MATCH_EVENT_TYPE.YELLOW_CARD)
-        .map((event) => [event.playerUserId, event]),
-    ).values(),
-  ];
-  const totals = await liveRepository.countTournamentYellows(
-    tournament.id,
-    yellowPlayers.map((event) => event.playerUserId),
-  );
-  const threshold = matchSettingsOf(tournament).yellowCardNoticeThreshold;
-  const thisMatch = events.reduce((counts, event) => {
-    if (event.type === MATCH_EVENT_TYPE.YELLOW_CARD)
-      counts[event.playerUserId] = (counts[event.playerUserId] ?? 0) + 1;
-    return counts;
-  }, {});
-  for (const event of yellowPlayers) {
-    const total = totals[event.playerUserId] ?? 0;
-    const before = total - thisMatch[event.playerUserId];
-    // Notice each time the running total crosses a multiple of the threshold
-    if (Math.floor(total / threshold) > Math.floor(before / threshold)) {
-      await liveRepository.createNoticeIfMissing({
-        tournamentId: tournament.id,
-        teamId: event.teamId,
-        userId: event.playerUserId,
-        reason: CARD_NOTICE_REASON.YELLOW_CARDS,
-        yellowCount: total,
-        sourceMatchId: match.id,
-      });
-    }
-  }
-};
 
 const declareResult = async (actor, matchUuid, { decidedBy, winnerTeamId, potmPlayerId }) => {
   const { match, tournament } = await loadForScorer(actor, matchUuid);
@@ -588,7 +489,7 @@ const getMatchDetail = async (viewer, matchUuid) => {
   assertViewable(viewer, tournament);
   const [state, potm, stream] = await Promise.all([
     liveState(match, tournament),
-    match.potmUserId ? sequelize.models.User.findByPk(match.potmUserId) : null,
+    match.potmUserId ? userRepository.findUserById(match.potmUserId) : null,
     streamService.getMatchStream(match, tournament),
   ]);
   return {
@@ -668,106 +569,6 @@ const getConsole = async (actor, matchUuid) => {
   };
 };
 
-const presentRow = (row) => ({
-  position: row.position,
-  team: { id: row.team.uuid, name: row.team.name, shortName: row.team.shortName },
-  played: row.played,
-  won: row.won,
-  drawn: row.drawn,
-  lost: row.lost,
-  goalsFor: row.goalsFor,
-  goalsAgainst: row.goalsAgainst,
-  goalDifference: row.goalDifference,
-  points: row.points,
-  form: row.form,
-});
-
-const getStandings = async (viewer, tournamentId) => {
-  const tournament = await findViewableTournament(viewer, tournamentId);
-  const points = {
-    win: tournament.pointsWin,
-    draw: tournament.pointsDraw,
-    loss: tournament.pointsLoss,
-  };
-  if (tournament.tournamentFormat === TOURNAMENT_FORMAT.LEAGUE) {
-    const matches = await matchRepository.findMatches(tournament.id, { stage: MATCH_STAGE.LEAGUE });
-    const teamMap = new Map();
-    matches.forEach((match) =>
-      [match.homeTeam, match.awayTeam].forEach((team) => team && teamMap.set(team.id, team)),
-    );
-    return {
-      tables: [
-        {
-          group: null,
-          qualifiers: null,
-          rows: ml.computeStandings([...teamMap.values()], matches, points).map(presentRow),
-        },
-      ],
-    };
-  }
-  if (
-    [TOURNAMENT_FORMAT.GROUP_LEAGUE, TOURNAMENT_FORMAT.GROUP_KNOCKOUT].includes(
-      tournament.tournamentFormat,
-    )
-  ) {
-    const { tables } = await groupTables(tournament);
-    return {
-      tables: tables.map(({ group, rows }) => ({
-        group: { id: group.uuid, name: group.name },
-        qualifiers: tournament.qualifiersPerGroup,
-        rows: rows.map(presentRow),
-      })),
-    };
-  }
-  return { tables: [] };
-};
-
-const getLeaders = async (viewer, tournamentId) => {
-  const tournament = await findViewableTournament(viewer, tournamentId);
-  const goals = await liveRepository.findScoringEvents(tournament.id);
-  const tally = (pick) => {
-    const counts = new Map();
-    goals.forEach((event) => {
-      const person = pick(event);
-      if (!person) return;
-      const entry = counts.get(person.id) ?? {
-        player: presentPerson(person),
-        team: event.team,
-        count: 0,
-      };
-      entry.count += 1;
-      counts.set(person.id, entry);
-    });
-    return [...counts.values()]
-      .sort((a, b) => b.count - a.count || a.player.fullName.localeCompare(b.player.fullName))
-      .slice(0, LEADERS_LIMIT)
-      .map((entry) => ({
-        player: entry.player,
-        team: { id: entry.team.uuid, name: entry.team.name, shortName: entry.team.shortName },
-        count: entry.count,
-      }));
-  };
-  return { scorers: tally((event) => event.player), assists: tally((event) => event.assist) };
-};
-
-const listCardNotices = async (actor, tournamentId, { all }) => {
-  const tournament = await findViewableTournament(actor, tournamentId);
-  if (!(await canScore(actor, tournament)))
-    throw ApiError.forbidden("Only the organizer and scorers see card notices");
-  const notices = await liveRepository.findNotices(tournament.id, { openOnly: !all });
-  return notices.map(presentNotice);
-};
-
-const handleCardNotice = async (actor, noticeUuid) => {
-  const notice = await liveRepository.findNoticeByUuid(noticeUuid);
-  if (!notice) throw ApiError.notFound("Notice not found");
-  const tournament = await tournamentRepository.findTournamentById(notice.tournamentId);
-  if (!canManageTournament(actor, tournament))
-    throw ApiError.forbidden("Only the organizer can handle notices");
-  if (!notice.handledAt) await notice.update({ handledAt: new Date(), handledBy: actor.id });
-  return presentNotice(notice);
-};
-
 // Scorer/organizer dashboard: live first, then upcoming
 const listMyScoringMatches = async (user) => {
   const ids = [
@@ -797,9 +598,5 @@ module.exports = {
   getMatchDetail,
   getLive,
   getConsole,
-  getStandings,
-  getLeaders,
-  listCardNotices,
-  handleCardNotice,
   listMyScoringMatches,
 };

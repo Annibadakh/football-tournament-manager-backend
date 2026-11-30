@@ -2,6 +2,33 @@ const { fn } = require("sequelize");
 const { Place } = require("../models");
 
 // MySQL SRID 4326 points are lat-long; values are validated numbers, passed as escaped literals
+const METERS_PER_DEGREE_LAT = 111320;
+
+/**
+ * Rectangle around a point (lat-long axis order, SRID 4326) for a fast MBRContains prefilter
+ * that can use the SPATIAL index; the exact distance check runs after it.
+ */
+const boundingBoxSql = (latitude, longitude, radiusMeters, column) => {
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  const dLat = Number(radiusMeters) / METERS_PER_DEGREE_LAT;
+  const dLng =
+    Number(radiusMeters) /
+    (METERS_PER_DEGREE_LAT * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const [south, north] = [Math.max(lat - dLat, -90), Math.min(lat + dLat, 90)];
+  const [west, east] = [Math.max(lng - dLng, -180), Math.min(lng + dLng, 180)];
+  const ring = [
+    [south, west],
+    [south, east],
+    [north, east],
+    [north, west],
+    [south, west],
+  ]
+    .map(([a, b]) => `${a} ${b}`)
+    .join(", ");
+  return `MBRContains(ST_GeomFromText('POLYGON((${ring}))', 4326, 'axis-order=lat-long'), ${column})`;
+};
+
 const toPointFn = (latitude, longitude) =>
   fn(
     "ST_GeomFromText",
@@ -51,6 +78,7 @@ const upsertPlace = async (details) => {
 };
 
 module.exports = {
+  boundingBoxSql,
   toPointFn,
   PLACE_ATTRIBUTES,
   findPlaceByUuid,
