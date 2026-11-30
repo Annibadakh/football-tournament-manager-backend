@@ -117,6 +117,14 @@ const awardMatchSchema = z.object({
   winnerTeamId: z.uuid("Choose the team awarded the match"),
 });
 
+const reopenResultSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(FIXTURE_RULES.REOPEN_REASON_MIN, "Explain why the result is being reopened")
+    .max(FIXTURE_RULES.REOPEN_REASON_MAX),
+});
+
 const liveQuerySchema = z.object({ since: z.coerce.number().int().min(0).optional() });
 
 const noticeIdParamSchema = z.object({ noticeId: z.uuid("Invalid notice id") });
@@ -133,6 +141,7 @@ module.exports = {
   addEventSchema,
   declareResultSchema,
   awardMatchSchema,
+  reopenResultSchema,
   liveQuerySchema,
   noticeIdParamSchema,
   noticesQuerySchema,

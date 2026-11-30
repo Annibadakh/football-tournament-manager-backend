@@ -75,6 +75,7 @@ const MATCH_LOG_ACTION = Object.freeze({
   EVENT_ADDED: "event_added",
   EVENT_UNDONE: "event_undone",
   RESULT_DECLARED: "result_declared",
+  RESULT_REOPENED: "result_reopened",
   WALKOVER: "walkover",
   CANCELLED: "cancelled",
 });
@@ -99,6 +100,8 @@ const FIXTURE_RULES = Object.freeze({
   // Walkover/forfeit score used for goal difference in standings
   AWARDED_GOALS: 3,
   ROUND_NAME_MAX: 40,
+  REOPEN_REASON_MIN: 5,
+  REOPEN_REASON_MAX: 300,
   PLACEHOLDER_MAX: 60,
   MIN_SLOT_MINUTES: 10,
   MAX_SLOT_MINUTES: 300,

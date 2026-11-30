@@ -120,6 +120,12 @@ const awardMatch = async (req, res) =>
     message: body(req).type === "forfeit" ? "Forfeit recorded" : "Walkover recorded",
   });
 
+const reopenResult = async (req, res) =>
+  sendSuccess(res, {
+    data: await liveService.reopenResult(req.user, params(req).matchId, body(req)),
+    message: "Result reopened. Correct the score and declare it again.",
+  });
+
 const cancelMatch = async (req, res) =>
   sendSuccess(res, {
     data: await liveService.cancelMatch(req.user, params(req).matchId),
@@ -191,6 +197,7 @@ module.exports = {
   declareResult,
   awardMatch,
   cancelMatch,
+  reopenResult,
   getStandings,
   getLeaders,
   listCardNotices,

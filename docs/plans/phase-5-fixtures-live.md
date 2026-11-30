@@ -131,3 +131,7 @@ Standings, top scorers and assists are **calculated from matches and events** (c
   - Tournament page: a Table/Groups tab (standings with form, qualifiers highlighted) and a Top scorers tab.
   - Organizer and dashboard: a Card notices card in the Fixtures tab, Score/Live links on matches, a "Matches to score" dashboard card, and "pens"/"aet" next to scores.
   - Tests: 56 tests. Verified in Chromium: scorer on a phone runs a semi-final (goal + assist, second yellow → red, undo, half-time/full time, result + POTM); the public page updated by polling in 8 s; a level semi went to penalties; the bracket final filled; top scorers; the organizer handles a red-card notice.
+
+## Later changes (2026-11-30)
+- **Reopen result (admin only):** `POST /matches/:id/reopen { reason }`. Played matches return to Live at the final whistle; walkovers/forfeits return to Scheduled; knockout advancement and group-seed fills are undone; blocked once a later match it fed has started, or when the tournament is completed/cancelled. Logged as `result_reopened` with the reason and previous score.
+- **Team removal:** blocked for every team once the tournament has fixtures.

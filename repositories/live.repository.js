@@ -214,6 +214,10 @@ const findNotices = (tournamentId, { teamIds, openOnly = true } = {}) =>
     order: [["createdAt", "DESC"]],
   });
 
+// Unhandled notices from a match whose result is reopened (handled ones stay as history)
+const deleteOpenNoticesFromMatch = (sourceMatchId, { transaction } = {}) =>
+  CardNotice.destroy({ where: { sourceMatchId, handledAt: null }, transaction });
+
 const findNoticeByUuid = (uuid) =>
   CardNotice.findOne({ where: { uuid }, include: NOTICE_INCLUDES });
 
@@ -237,5 +241,6 @@ module.exports = {
   findLogs,
   createNoticeIfMissing,
   findNotices,
+  deleteOpenNoticesFromMatch,
   findNoticeByUuid,
 };

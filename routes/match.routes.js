@@ -54,6 +54,12 @@ router.post(
   validate({ ...match, body: schemas.awardMatchSchema }),
   matchController.awardMatch,
 );
+router.post(
+  "/:matchId/reopen",
+  ...signedIn,
+  validate({ ...match, body: schemas.reopenResultSchema }),
+  matchController.reopenResult,
+);
 router.post("/:matchId/cancellation", ...signedIn, validate(match), matchController.cancelMatch);
 
 module.exports = router;

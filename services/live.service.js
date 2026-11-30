@@ -8,7 +8,12 @@ const storageService = require("./storage.service");
 const streamService = require("./stream.service");
 const { createCardNotices, presentNotice } = require("./cardNotice.service");
 const { groupTables } = require("./standings.service");
-const { assertViewable, canManageTournament, canScore } = require("./tournamentAccess.service");
+const {
+  assertViewable,
+  canManageTournament,
+  canScore,
+  isAdmin,
+} = require("./tournamentAccess.service");
 const { matchSettingsOf, presentMatch } = require("./fixtureCommon.service");
 const ApiError = require("../utils/ApiError");
 const ml = require("../utils/matchLogic");
@@ -482,6 +487,131 @@ const cancelMatch = async (actor, matchUuid) => {
   return getMatchDetail(actor, matchUuid);
 };
 
+// ---------- reopen (admin) ----------
+
+const FINISHED_RESULT_STATUSES = [
+  MATCH_STATUS.COMPLETED,
+  MATCH_STATUS.WALKOVER,
+  MATCH_STATUS.FORFEIT,
+];
+
+/**
+ * Takes a team back out of a later match it reached through this result.
+ * Refused when that match has already started, because its result would depend on it.
+ */
+const unplaceTeam = async (laterMatch, side, { transaction }) => {
+  if (!laterMatch) return;
+  if (laterMatch.status !== MATCH_STATUS.SCHEDULED)
+    throw ApiError.conflict(
+      `Match M${laterMatch.matchNumber} has already started with this result, so it can't be reopened`,
+    );
+  await bump(laterMatch, { [`${side}TeamId`]: null }, { transaction });
+};
+
+// Undo what declaring the result changed elsewhere: knockout slots and group seeds
+const undoAdvancement = async (match, tournament, { transaction }) => {
+  const knockout = await matchRepository.findMatches(
+    tournament.id,
+    { stage: MATCH_STAGE.KNOCKOUT },
+    { transaction },
+  );
+  if (match.stage === MATCH_STAGE.KNOCKOUT && match.winnerTeamId) {
+    const next = knockout.find((item) => item.id === match.nextMatchId);
+    if (next)
+      await unplaceTeam(next, match.nextMatchSlot === MATCH_SLOT.HOME ? "home" : "away", {
+        transaction,
+      });
+    const loserLabel = `Loser of M${match.matchNumber}`;
+    const third = knockout.find(
+      (item) =>
+        item.isThirdPlace && [item.homePlaceholder, item.awayPlaceholder].includes(loserLabel),
+    );
+    if (third)
+      await unplaceTeam(third, third.homePlaceholder === loserLabel ? "home" : "away", {
+        transaction,
+      });
+  }
+  // Group result changed: seeded slots go back to "Group A winner" placeholders
+  if (
+    match.stage === MATCH_STAGE.GROUP &&
+    tournament.tournamentFormat === TOURNAMENT_FORMAT.GROUP_KNOCKOUT
+  ) {
+    for (const item of knockout) {
+      for (const side of ["home", "away"]) {
+        if (item[`${side}Seed`] && item[`${side}TeamId`])
+          await unplaceTeam(item, side, { transaction });
+      }
+    }
+  }
+};
+
+/**
+ * Admin correction: puts a finished match back so the score can be fixed and the result
+ * declared again. Played matches return to Live at the final whistle (events stay, undo works);
+ * walkovers/forfeits return to Scheduled. Every reopen is written to the match log with a reason.
+ */
+const reopenResult = async (actor, matchUuid, { reason }) => {
+  const { match, tournament } = await loadMatch(matchUuid);
+  if (!isAdmin(actor)) throw ApiError.forbidden("Only admins can reopen a result");
+  if (!FINISHED_RESULT_STATUSES.includes(match.status))
+    throw ApiError.conflict("Only finished matches can be reopened");
+  if ([TOURNAMENT_STATUS.COMPLETED, TOURNAMENT_STATUS.CANCELLED].includes(tournament.status))
+    throw ApiError.conflict("The tournament is closed, so its results can't be reopened");
+
+  await sequelize.transaction(async (transaction) => {
+    const locked = await liveRepository.lockMatch(match.id, { transaction });
+    if (!FINISHED_RESULT_STATUSES.includes(locked.status))
+      throw ApiError.conflict("Only finished matches can be reopened");
+    await undoAdvancement(locked, tournament, { transaction });
+    // Captured before the update below changes the row
+    const previous = {
+      status: locked.status,
+      score: `${locked.homeScore ?? 0}-${locked.awayScore ?? 0}`,
+    };
+    const wasPlayed = locked.status === MATCH_STATUS.COMPLETED;
+    const score = wasPlayed ? await recomputeScore(locked, { transaction }) : {};
+    // Declaring always sets "finished", so extra time is recognised from its period marker
+    const events = wasPlayed ? await liveRepository.findMatchEvents(match.id, { transaction }) : [];
+    const playedExtraTime = events.some(
+      (event) =>
+        event.type === MATCH_EVENT_TYPE.PERIOD && event.period === MATCH_PERIOD.EXTRA_FIRST_HALF,
+    );
+    await bump(
+      locked,
+      {
+        status: wasPlayed ? MATCH_STATUS.LIVE : MATCH_STATUS.SCHEDULED,
+        // Back to the final whistle: end of extra time if it was played, otherwise full time
+        period: wasPlayed
+          ? playedExtraTime
+            ? MATCH_PERIOD.FINISHED
+            : MATCH_PERIOD.FULL_TIME
+          : MATCH_PERIOD.NOT_STARTED,
+        homeScore: wasPlayed ? score.homeScore : null,
+        awayScore: wasPlayed ? score.awayScore : null,
+        decidedBy: null,
+        winnerTeamId: null,
+        potmUserId: null,
+        endedAt: null,
+        declaredBy: null,
+      },
+      { transaction },
+    );
+    await liveRepository.deleteOpenNoticesFromMatch(match.id, { transaction });
+    await liveRepository.addLog(
+      match.id,
+      actor.id,
+      MATCH_LOG_ACTION.RESULT_REOPENED,
+      {
+        reason,
+        previousStatus: previous.status,
+        previousScore: previous.score,
+      },
+      { transaction },
+    );
+  });
+  return getMatchDetail(actor, matchUuid);
+};
+
 // ---------- reads ----------
 
 const getMatchDetail = async (viewer, matchUuid) => {
@@ -566,6 +696,7 @@ const getConsole = async (actor, matchUuid) => {
       createdAt: log.createdAt,
     })),
     canManage: canManageTournament(actor, tournament),
+    canReopen: isAdmin(actor),
   };
 };
 
@@ -595,6 +726,7 @@ module.exports = {
   declareResult,
   awardMatch,
   cancelMatch,
+  reopenResult,
   getMatchDetail,
   getLive,
   getConsole,

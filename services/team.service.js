@@ -453,10 +453,10 @@ const removeTeam = async (actor, teamUuid) => {
     }
     if (!LIVE_TEAM_STATUSES.includes(team.status))
       throw ApiError.conflict("This team is no longer in the tournament");
-    // A removed team would leave matches with an empty squad
-    if (await matchRepository.countTeamMatches(team.id, { transaction }))
+    // Once fixtures exist the team list is frozen (no removals mid-competition)
+    if (await matchRepository.countMatches(team.tournamentId, { transaction }))
       throw ApiError.conflict(
-        "This team is in the fixtures. Delete or regenerate the fixtures first, or cancel its matches.",
+        "Fixtures are already set for this tournament, so teams can't be removed. Delete the fixtures first.",
       );
     await releaseTeam(team, TEAM_STATUS.REMOVED, actor, { transaction });
   });
