@@ -1,6 +1,6 @@
 # Phase 9: Home feeds & CMS (module plan)
 
-Status: **In progress** (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`; built on the provisions in `plans/future-feeds-and-cms.md`.
+Status: **Done** (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`; built on the provisions in `plans/future-feeds-and-cms.md`.
 Goal: a home page that shows what's happening near the viewer (live, upcoming and recently finished tournaments, top players) plus admin-managed posters, announcements and sponsored cards with location targeting and scheduling.
 
 ## Decisions (confirmed 2026-12-01)
@@ -41,6 +41,7 @@ With a location, each section shows items **near you**; if there are none nearby
 | Method | Path | Who |
 |---|---|---|
 | GET | `/home` | Public: location, CMS items, feed sections |
+| GET | `/home/cities` | Public: cities with public tournaments, for the city chooser (no Google calls) |
 | POST | `/cms/impressions` | Public: `{ ids: [...] }` (ads) |
 | GET | `/cms/:itemId/click` | Public: counts and redirects |
 | GET / POST | `/cms/items` | Admins |
@@ -52,3 +53,9 @@ New home page: location chip ("Near Kopargaon ▾" → city search, "Use my loca
 
 ## Tests
 Unit: location resolution, section rules and fallbacks, CMS serving (window, targeting, order, limits), link parsing and validation, counters. API suite `09-home-cms`. Browser: home page desktop + phone (dark), location chooser, carousel, sponsored click counting, admin create / schedule / target / stats.
+
+## Outcome
+- **Backend**: `feed.service` (location from a city or GPS → nearest stored place, four sections with near / all-India fallback, cached 60 s per location; refreshed at once after CMS changes), `cms.service` (admin CRUD, link checks, targeting, serving limits), `cmsStats.service` (Redis counters flushed every 5 minutes), city chooser endpoint, CMS image uploads for admins only, `idx_tournaments_status_end_date`.
+- **Frontend**: new home page and the "Home content" admin page (see the frontend `docs/plans/phase-9-home-feeds-cms.md`).
+- **Change from the plan**: visitors pick from **cities that have public tournaments** (`/home/cities`), because the Places search is signed-in only (each call costs Google quota). Signed-in players still start from their profile city; admins target any city through Places search.
+- **Tests**: backend 172 unit tests (17 new) and API suite `09-home-cms` (47 checks; all 11 suites pass on a fresh database); frontend 96 tests (9 new); browser checks for the admin flow, the home page on desktop and phone, sponsored click counting and the report.
