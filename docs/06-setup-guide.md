@@ -61,6 +61,7 @@ Copy `.env.example` to `.env` in the backend root. The server checks every value
 | `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Photo/logo uploads are switched off | Private bucket in `ap-south-1` + CORS + an IAM user limited to the bucket (see the backend README, "File storage") |
 | `GOOGLE_MAPS_API_KEY` | A built-in list of sample Maharashtra places is used | Google Cloud → enable **Places API (New)** → server key restricted to the API server's IP |
 | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Online payment is switched off (offline recording still works) | Razorpay Dashboard → Account & Settings → API keys. Use `rzp_test_…` keys until KYC is done |
+| `REDIS_URL` | Emails, notifications and kick-off reminders run inside the API process: no retries, and reminders waiting to fire are lost on a restart | Install Redis 7 (`sudo apt install redis-server`, or a managed Redis such as Upstash / ElastiCache) and set e.g. `redis://127.0.0.1:6379` (`rediss://…` with a password for managed Redis). Required in production |
 | `RAZORPAY_WEBHOOK_SECRET` | Payments are confirmed through the browser callback only | Dashboard → Webhooks → URL `https://<api>/api/v1/payments/webhook`, events `payment.captured`, `order.paid`, `payment.failed`. Razorpay can't reach `localhost` |
 
 ### Optional (defaults are fine)
@@ -75,6 +76,7 @@ Copy `.env.example` to `.env` in the backend root. The server checks every value
 | `CONVENIENCE_FEE_PERCENT` | `2.36` | Added to online entry-fee payments |
 | `RAZORPAY_API_URL` | empty | Development/test mock only. **Must be empty in production** (start-up fails otherwise) |
 | `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX` | 15 min, 300, 20 | Per-IP limits |
+| `RUN_WORKERS` | `true` | Queue workers run inside the API. Set `false` on the API servers when `npm run worker` runs them as a separate process (needs `REDIS_URL`) |
 
 ### Example: local development
 ```dotenv
@@ -90,8 +92,9 @@ DB_PASSWORD=<your password>
 JWT_ACCESS_SECRET=<generated>
 RAZORPAY_KEY_ID=rzp_test_xxxxxxxx
 RAZORPAY_KEY_SECRET=<test secret>
+REDIS_URL=redis://127.0.0.1:6379
 ```
-Everything else can stay empty locally.
+Everything else can stay empty locally (`REDIS_URL` too, but then jobs aren't retried and pending reminders are lost on restart).
 
 ---
 
@@ -159,6 +162,7 @@ npm run dev
 | Check | Expected |
 |---|---|
 | `GET http://localhost:5000/api/v1/health` | `"status":"ok","database":"up"` |
+| Server log at start-up | `Realtime ready (Redis adapter)` and `Queue workers started` (without `REDIS_URL`: a warning that jobs run in-process) |
 | `GET http://localhost:5000/api/v1/tournament-categories` | The seeded game formats, age groups and genders |
 | `GET http://localhost:5000/api/v1/positions` | 4 positions |
 | Open `http://localhost:5173`, log in as the superadmin | Dashboard opens |
@@ -185,4 +189,6 @@ npm run dev
 | Logged out on every refresh in production | Use HTTPS. When the frontend and API are on different domains, set `COOKIE_SAME_SITE=none` |
 | No OTP email arrives | Without SMTP the code is in the server log. With Gmail, check the app password and `SMTP_SECURE=true` on port 465 |
 | Uploads fail with a CORS error | Add the frontend origin to the S3 bucket CORS config |
+| Notifications don't appear instantly | The bell connects over Socket.IO to the API origin: the proxy (Nginx) must pass WebSocket upgrades for `/socket.io/` (`proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`). The app still catches up when the tab regains focus |
+| Emails are late or missing with Redis on | Check the worker is running (`Queue workers started` in the log, or `npm run worker`). Failed emails retry 5 times over ~15 minutes; failures are kept 7 days in Redis (`bull:email:failed`) |
 | "Online payments are not set up yet" | Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`, then restart |

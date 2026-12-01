@@ -45,10 +45,13 @@ const issueOtp = async (user, purpose) => {
   });
 
   const template = TEMPLATE_BY_PURPOSE[purpose];
-  await emailService.sendEmail({
-    to: user.email,
-    ...template({ fullName: user.fullName, code, ttlMinutes: OTP_RULES.TTL_MINUTES }),
-  });
+  await emailService.queueEmail(
+    {
+      to: user.email,
+      ...template({ fullName: user.fullName, code, ttlMinutes: OTP_RULES.TTL_MINUTES }),
+    },
+    { isSecurity: true },
+  );
 };
 
 /**

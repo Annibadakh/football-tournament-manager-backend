@@ -1,5 +1,7 @@
 const express = require("express");
 const meController = require("../controllers/me.controller");
+const notificationController = require("../controllers/notification.controller");
+const { notificationSettingsSchema } = require("../validations/notification.schema");
 const tournamentController = require("../controllers/tournament.controller");
 const teamController = require("../controllers/team.controller");
 const matchController = require("../controllers/match.controller");
@@ -32,6 +34,14 @@ router.patch(
   "/password",
   validate({ body: schemas.changePasswordSchema }),
   meController.changeMyPassword,
+);
+
+// Optional email groups (security and invite emails are always sent)
+router.get("/notification-settings", notificationController.getSettings);
+router.patch(
+  "/notification-settings",
+  validate({ body: notificationSettingsSchema }),
+  notificationController.updateSettings,
 );
 
 // Tournaments I manage: organizers get their own, admins get all

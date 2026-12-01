@@ -12,6 +12,13 @@ const {
   resolveEligibleTeams,
   resolveGround,
 } = require("./fixtureCommon.service");
+const {
+  MATCH_EVENT,
+  TOURNAMENT_EVENT,
+  matchEvent,
+  snapshotMatch,
+  tournamentEvent,
+} = require("./matchNotification.service");
 const ApiError = require("../utils/ApiError");
 const fx = require("../utils/fixtures");
 const { TOURNAMENT_FORMAT } = require("../constants/tournament.constants");
@@ -23,6 +30,7 @@ const scheduleMatches = async (
   actor,
   tournamentId,
   { startDate, firstKickoff, lastKickoff, slotMinutes, groundIds, reschedule = false },
+  { silent = false } = {},
 ) => {
   const tournament = await findManageableTournament(actor, tournamentId);
   assertOpenTournament(tournament);
@@ -78,6 +86,8 @@ const scheduleMatches = async (
       );
     }
   });
+  if (assignments.length && !silent)
+    await tournamentEvent(TOURNAMENT_EVENT.MATCHES_SCHEDULED, tournament.id, actor.id);
   return { scheduledCount: assignments.length, unscheduledCount: unscheduledIds.length };
 };
 
@@ -200,8 +210,12 @@ const addMatch = async (actor, tournamentId, data) => {
         throw error;
     }
   }
+  await matchEvent(MATCH_EVENT.ADDED, match.id, actor.id);
   return getMatchResponse(match.uuid, warnings);
 };
+
+const sameTime = (a, b) =>
+  (a ? new Date(a).getTime() : null) === (b ? new Date(b).getTime() : null);
 
 const updateMatch = async (actor, matchUuid, changes) => {
   const { match, tournament } = await findMatchForManager(actor, matchUuid);
@@ -227,14 +241,20 @@ const updateMatch = async (actor, matchUuid, changes) => {
     scheduledAt: update.scheduledAt !== undefined ? update.scheduledAt : match.scheduledAt,
     ...merged,
   });
+  const timeChanged =
+    update.scheduledAt !== undefined && !sameTime(update.scheduledAt, match.scheduledAt);
+  const groundChanged = update.groundId !== undefined && update.groundId !== match.groundId;
   await matchRepository.updateMatch(match, update);
+  if (timeChanged || groundChanged) await matchEvent(MATCH_EVENT.RESCHEDULED, match.id, actor.id);
   return getMatchResponse(match.uuid, warnings);
 };
 
 const deleteMatch = async (actor, matchUuid) => {
-  const { match } = await findMatchForManager(actor, matchUuid);
+  const { match, tournament } = await findMatchForManager(actor, matchUuid);
   assertNotStarted(match);
+  const snapshot = snapshotMatch(match, tournament);
   await matchRepository.deleteMatch(match);
+  await matchEvent(MATCH_EVENT.REMOVED, null, actor.id, snapshot);
   return null;
 };
 

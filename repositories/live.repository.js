@@ -188,13 +188,14 @@ const findLogs = (matchId, { limit = 50 } = {}) =>
 
 // ---------- card notices ----------
 
+// Returns true only when a new notice was created
 const createNoticeIfMissing = async (data, { transaction } = {}) => {
-  const [notice] = await CardNotice.findOrCreate({
+  const [, created] = await CardNotice.findOrCreate({
     where: { sourceMatchId: data.sourceMatchId, userId: data.userId, reason: data.reason },
     defaults: data,
     transaction,
   });
-  return notice;
+  return created;
 };
 
 const NOTICE_INCLUDES = [

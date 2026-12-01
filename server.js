@@ -1,7 +1,11 @@
+const http = require("http");
 const config = require("./config/env");
 const logger = require("./config/logger");
 const app = require("./app");
 const { sequelize } = require("./models");
+const { initRealtime, closeRealtime } = require("./services/realtime.service");
+const { startWorkers, closeQueues } = require("./jobs/queue");
+require("./jobs/handlers");
 
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
@@ -14,14 +18,23 @@ const startServer = async () => {
     process.exit(1);
   }
 
-  const server = app.listen(config.port, () => {
+  const server = http.createServer(app);
+  initRealtime(server);
+  if (config.runWorkers) startWorkers();
+  if (!config.redis.isConfigured) {
+    logger.warn("REDIS_URL not set: jobs run in-process and delayed reminders are lost on restart");
+  }
+
+  server.listen(config.port, () => {
     logger.info(`Server running on http://localhost:${config.port} (${config.env})`);
   });
 
-  // Finish in-flight requests and close DB connections before exiting
+  // Finish in-flight requests and jobs, then close connections before exiting
   const shutdown = (signal) => {
     logger.info(`${signal} received, shutting down`);
     server.close(async () => {
+      await closeQueues();
+      await closeRealtime();
       await sequelize.close();
       process.exit(0);
     });

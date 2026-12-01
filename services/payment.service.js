@@ -5,11 +5,13 @@ const paymentRepository = require("../repositories/payment.repository");
 const teamRepository = require("../repositories/team.repository");
 const gateway = require("./paymentGateway.service");
 const teamService = require("./team.service");
+const notificationService = require("./notification.service");
 const { canManageTournament } = require("./tournamentAccess.service");
 const ApiError = require("../utils/ApiError");
 const { APP_TIMEZONE } = require("../constants/common.constants");
 const { TOURNAMENT_STATUS } = require("../constants/tournament.constants");
 const { TEAM_STATUS } = require("../constants/team.constants");
+const { NOTIFICATION_TYPE } = require("../constants/notification.constants");
 const {
   GATEWAY_EVENT,
   PAYMENT_METHOD,
@@ -104,7 +106,17 @@ const settlePayment = async (payment, changes, actor, { transaction }) => {
   );
   if (!confirmsTeam) {
     logger.warn({ paymentId: payment.uuid, teamStatus: team.status }, "Payment marked refund due");
+    return payment;
   }
+  notificationService.notifyAfterCommit(transaction, {
+    type: NOTIFICATION_TYPE.PAYMENT_RECEIVED,
+    userIds: [team.captainUserId, team.tournament.organizerId],
+    excludeUserId: actor?.id,
+    title: `Payment received: ${team.name}`,
+    body: `₹${payment.amount} for ${team.tournament.name}. ${team.name} is confirmed.`,
+    link: notificationService.links.team(team),
+    data: { teamId: team.uuid, paymentId: payment.uuid },
+  });
   return payment;
 };
 

@@ -64,6 +64,12 @@ const envSchema = z.object({
   YOUTUBE_OEMBED_URL: z.url().default("https://www.youtube.com/oembed"),
   CONVENIENCE_FEE_PERCENT: z.coerce.number().min(0).max(10).default(2.36),
 
+  // Background jobs (emails, notifications, reminders) and Socket.IO fan-out. Without it (local dev,
+  // unit tests) jobs run in-process straight away and delayed jobs only live until a restart
+  REDIS_URL: z.string().optional(),
+  // Run the queue workers inside the API process; set false when `npm run worker` runs them separately
+  RUN_WORKERS: booleanFlag(true),
+
   RATE_LIMIT_WINDOW_MS: z.coerce
     .number()
     .int()
@@ -85,6 +91,7 @@ const productionSchema = envSchema.superRefine((env, ctx) => {
     "RAZORPAY_KEY_ID",
     "RAZORPAY_KEY_SECRET",
     "RAZORPAY_WEBHOOK_SECRET",
+    "REDIS_URL",
   ].forEach((key) => {
     if (!env[key])
       ctx.addIssue({ code: "custom", path: [key], message: "is required in production" });
@@ -165,6 +172,8 @@ const config = Object.freeze({
     // Basis points keep fee maths in integers (2.36% → 236)
     convenienceFeeBps: Math.round(env.CONVENIENCE_FEE_PERCENT * 100),
   }),
+  redis: Object.freeze({ url: env.REDIS_URL, isConfigured: Boolean(env.REDIS_URL) }),
+  runWorkers: env.RUN_WORKERS,
   rateLimit: Object.freeze({
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     max: env.RATE_LIMIT_MAX,

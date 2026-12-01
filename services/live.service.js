@@ -8,6 +8,7 @@ const storageService = require("./storage.service");
 const streamService = require("./stream.service");
 const { createCardNotices, presentNotice } = require("./cardNotice.service");
 const { groupTables } = require("./standings.service");
+const { MATCH_EVENT, matchEvent } = require("./matchNotification.service");
 const {
   assertViewable,
   canManageTournament,
@@ -422,6 +423,7 @@ const declareResult = async (actor, matchUuid, { decidedBy, winnerTeamId, potmPl
     );
   });
   await createCardNotices(match, tournament);
+  await matchEvent(MATCH_EVENT.RESULT_DECLARED, match.id, actor.id);
   return getMatchDetail(actor, matchUuid);
 };
 
@@ -466,6 +468,7 @@ const awardMatch = async (actor, matchUuid, { type, winnerTeamId }) => {
       { transaction },
     );
   });
+  await matchEvent(MATCH_EVENT.RESULT_DECLARED, match.id, actor.id);
   return getMatchDetail(actor, matchUuid);
 };
 
@@ -484,6 +487,7 @@ const cancelMatch = async (actor, matchUuid) => {
       { transaction },
     );
   });
+  await matchEvent(MATCH_EVENT.CANCELLED, match.id, actor.id);
   return getMatchDetail(actor, matchUuid);
 };
 
@@ -609,6 +613,7 @@ const reopenResult = async (actor, matchUuid, { reason }) => {
       { transaction },
     );
   });
+  await matchEvent(MATCH_EVENT.RESULT_REOPENED, match.id, actor.id);
   return getMatchDetail(actor, matchUuid);
 };
 

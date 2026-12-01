@@ -1,6 +1,5 @@
 const { sequelize } = require("../models");
 const config = require("../config/env");
-const logger = require("../config/logger");
 const matchRepository = require("../repositories/match.repository");
 const paymentRepository = require("../repositories/payment.repository");
 const teamRepository = require("../repositories/team.repository");
@@ -8,6 +7,7 @@ const inviteRepository = require("../repositories/invite.repository");
 const positionRepository = require("../repositories/position.repository");
 const userRepository = require("../repositories/user.repository");
 const emailService = require("./email.service");
+const notificationService = require("./notification.service");
 const inviteService = require("./invite.service");
 const storageService = require("./storage.service");
 const userService = require("./user.service");
@@ -20,6 +20,7 @@ const emailTemplates = require("../utils/emailTemplates");
 const ApiError = require("../utils/ApiError");
 const { todayInAppTimezone } = require("../utils/date");
 const { INVITE_TYPE } = require("../constants/invite.constants");
+const { NOTIFICATION_TYPE } = require("../constants/notification.constants");
 const { TOURNAMENT_STATUS } = require("../constants/tournament.constants");
 const { ACCOUNT_ROLE, ACCOUNT_STATUS } = require("../constants/user.constants");
 const {
@@ -165,15 +166,9 @@ const createCaptainMember = (team, captain, { jerseyNumber, positionId }, { tran
     { transaction },
   );
 
-// ---------- emails (sent after commit; a failed email never undoes the change) ----------
+// ---------- emails (queued after commit; a failed email is retried, never undoes the change) ----------
 
-const sendQuietly = async (message) => {
-  try {
-    await emailService.sendEmail(message);
-  } catch (err) {
-    logger.warn({ err, to: message.to }, "Team email failed");
-  }
-};
+const sendQuietly = (message) => emailService.queueEmail(message);
 
 // ---------- queries ----------
 
@@ -274,6 +269,15 @@ const addTeam = async (
       needsAccountSetup: Boolean(result.setupUrl),
     }),
   });
+  await notificationService.notify({
+    type: NOTIFICATION_TYPE.CAPTAIN_ASSIGNED,
+    userIds: [result.captainUser.id],
+    excludeUserId: actor.id,
+    title: `You're the captain of ${name}`,
+    body: `${name} was added to ${tournament.name}. You can now build your squad.`,
+    link: notificationService.links.team(result.team),
+    data: { teamId: result.team.uuid, tournamentId: tournament.uuid },
+  });
   return presentTeam(await teamRepository.findTeamById(result.team.id), {
     squadCount: 1,
     includeReview: true,
@@ -329,6 +333,15 @@ const requestTeam = async (user, tournamentId, { name, shortName, jerseyNumber, 
     // The pending request already holds the captain's one-team-per-tournament slot
     await createCaptainMember(created, user, { jerseyNumber, positionId }, { transaction });
     return created;
+  });
+  await notificationService.notify({
+    type: NOTIFICATION_TYPE.TEAM_REQUEST_RECEIVED,
+    userIds: [tournament.organizerId],
+    excludeUserId: user.id,
+    title: `New team request: ${name}`,
+    body: `${user.fullName} asked to register ${name} for ${tournament.name}.`,
+    link: notificationService.links.manageTournament(tournament),
+    data: { teamId: team.uuid, tournamentId: tournament.uuid },
   });
   return presentTeam(await teamRepository.findTeamById(team.id), {
     squadCount: 1,
@@ -388,6 +401,21 @@ const reviewTeamRequest = async (actor, teamUuid, { decision, reason }) => {
       url: `${config.appUrl}/dashboard`,
       canRequestAgain: team.requestNumber < TEAM_RULES.MAX_REQUESTS_PER_CAPTAIN,
     }),
+  });
+  await notificationService.notify({
+    type: isApproved
+      ? NOTIFICATION_TYPE.TEAM_REQUEST_APPROVED
+      : NOTIFICATION_TYPE.TEAM_REQUEST_REJECTED,
+    userIds: [captain.id],
+    excludeUserId: actor.id,
+    title: isApproved
+      ? `${team.name} is in ${team.tournament.name}`
+      : `${team.name} wasn't approved for ${team.tournament.name}`,
+    body: isApproved ? "Your team request was approved." : (reason ?? null),
+    link: isApproved
+      ? notificationService.links.team(team)
+      : notificationService.links.tournament(team.tournament),
+    data: { teamId: team.uuid, tournamentId: team.tournament.uuid },
   });
   return getTeamForViewer(actor, teamUuid);
 };

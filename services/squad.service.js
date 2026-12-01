@@ -3,11 +3,13 @@ const teamRepository = require("../repositories/team.repository");
 const inviteRepository = require("../repositories/invite.repository");
 const userRepository = require("../repositories/user.repository");
 const inviteService = require("./invite.service");
+const notificationService = require("./notification.service");
 const teamService = require("./team.service");
 const userService = require("./user.service");
 const emailTemplates = require("../utils/emailTemplates");
 const ApiError = require("../utils/ApiError");
 const { INVITE_TTL_DAYS, INVITE_TYPE } = require("../constants/invite.constants");
+const { NOTIFICATION_TYPE } = require("../constants/notification.constants");
 const {
   LOCKING_MEMBER_STATUSES,
   MEMBER_STATUS,
@@ -60,8 +62,19 @@ const assertSquadHasRoom = async (team, { transaction }) => {
   }
 };
 
-const sendTeamInviteEmail = (member, team, captain, url) =>
-  teamService.sendQuietly({
+const notifySquadInvite = (member, team, captain) =>
+  notificationService.notify({
+    type: NOTIFICATION_TYPE.SQUAD_INVITE,
+    userIds: [member.userId],
+    title: `${captain.fullName} invited you to ${team.name}`,
+    body: `Join as #${member.jerseyNumber} for ${team.tournament.name}.`,
+    link: notificationService.links.dashboard(),
+    data: { teamId: team.uuid },
+  });
+
+const sendTeamInviteEmail = async (member, team, captain, url) => {
+  await notifySquadInvite(member, team, captain);
+  return teamService.sendQuietly({
     to: member.user.email,
     ...emailTemplates.teamInvite({
       fullName: member.user.fullName,
@@ -75,6 +88,7 @@ const sendTeamInviteEmail = (member, team, captain, url) =>
       needsAccountSetup: inviteService.needsAccountSetup(member.user),
     }),
   });
+};
 
 const createMemberInvite = (member, invitee, captain, { transaction }) =>
   inviteService.createInvite(
@@ -194,6 +208,19 @@ const findInvitedMember = async (invite, { transaction }) => {
   return member;
 };
 
+const notifyCaptainOfResponse = (member, isAccepted, { transaction }) =>
+  notificationService.notifyAfterCommit(transaction, {
+    type: isAccepted
+      ? NOTIFICATION_TYPE.SQUAD_INVITE_ACCEPTED
+      : NOTIFICATION_TYPE.SQUAD_INVITE_DECLINED,
+    userIds: [member.team.captainUserId],
+    excludeUserId: member.userId,
+    title: `${member.user.fullName} ${isAccepted ? "joined" : "declined to join"} ${member.team.name}`,
+    body: isAccepted ? `Playing as #${member.jerseyNumber}.` : null,
+    link: notificationService.links.team(member.team),
+    data: { teamId: member.team.uuid },
+  });
+
 const acceptMembership = async (invite, { transaction }) => {
   const member = await findInvitedMember(invite, { transaction });
   const { team } = member;
@@ -206,11 +233,13 @@ const acceptMembership = async (invite, { transaction }) => {
     { status: MEMBER_STATUS.ACTIVE, joinedAt: new Date() },
     { transaction },
   );
+  notifyCaptainOfResponse(member, true, { transaction });
 };
 
 const declineMembership = async (invite, { transaction }) => {
   const member = await findInvitedMember(invite, { transaction });
   await teamRepository.updateMember(member, { status: MEMBER_STATUS.DECLINED }, { transaction });
+  notifyCaptainOfResponse(member, false, { transaction });
 };
 
 // One query for the whole invite list (no N+1)

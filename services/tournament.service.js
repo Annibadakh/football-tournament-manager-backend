@@ -17,6 +17,7 @@ const ApiError = require("../utils/ApiError");
 const { buildPagination, buildPaginationMeta } = require("../utils/pagination");
 const { matchSettingsOf } = require("./fixtureCommon.service");
 const awardService = require("./award.service");
+const { TOURNAMENT_EVENT, tournamentEvent } = require("./matchNotification.service");
 const matchRepository = require("../repositories/match.repository");
 const {
   ADMIN_ONLY_FIELDS,
@@ -297,7 +298,9 @@ const changeTournamentStatus = async (actor, identifier, { status }) => {
   });
   // Champion, Golden Boot, … are calculated when the tournament is completed
   if (status === TOURNAMENT_STATUS.COMPLETED)
-    await awardService.recalculateAutomaticAwards(tournament);
+    await awardService.recalculateAutomaticAwards(tournament, actor.id);
+  if (status === TOURNAMENT_STATUS.CANCELLED)
+    await tournamentEvent(TOURNAMENT_EVENT.CANCELLED, tournament.id, actor.id);
   return presentTournament(await tournamentRepository.findTournamentById(tournament.id));
 };
 

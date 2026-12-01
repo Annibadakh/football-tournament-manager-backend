@@ -7,6 +7,8 @@ const {
   findViewableTournament,
 } = require("./tournamentAccess.service");
 const { matchSettingsOf } = require("./fixtureCommon.service");
+const notificationService = require("./notification.service");
+const { NOTIFICATION_TYPE } = require("../constants/notification.constants");
 const ApiError = require("../utils/ApiError");
 const { presentPerson } = require("../utils/person");
 const { CARD_NOTICE_REASON, MATCH_EVENT_TYPE } = require("../constants/match.constants");
@@ -28,17 +30,37 @@ const presentNotice = (notice) => ({
 // ---------- access ----------
 
 // Red cards and yellow thresholds from a finished match become notices for the next match
+const notifyCardNotices = async (match, tournament, created) => {
+  if (!created.length) return;
+  const staff = [tournament.organizerId, ...(await notificationService.scorersOf(tournament.id))];
+  const captains = await notificationService.captainsOf([match.homeTeamId, match.awayTeamId]);
+  await Promise.all(
+    created.map(({ event, text }) =>
+      notificationService.notify({
+        type: NOTIFICATION_TYPE.CARD_NOTICE,
+        userIds: [...staff, captains.get(event.teamId)],
+        title: `Card notice: ${event.player?.fullName ?? "A player"} (${event.team?.name ?? "team"})`,
+        body: `${text} Decide before their next match.`,
+        link: notificationService.links.match(match),
+        data: { matchId: match.uuid, tournamentId: tournament.uuid },
+      }),
+    ),
+  );
+};
+
 const createCardNotices = async (match, tournament) => {
+  const created = [];
   const events = await liveRepository.findMatchEvents(match.id);
   const reds = events.filter((event) => event.type === MATCH_EVENT_TYPE.RED_CARD);
   for (const red of reds) {
-    await liveRepository.createNoticeIfMissing({
+    const isNew = await liveRepository.createNoticeIfMissing({
       tournamentId: tournament.id,
       teamId: red.teamId,
       userId: red.playerUserId,
       reason: CARD_NOTICE_REASON.RED_CARD,
       sourceMatchId: match.id,
     });
+    if (isNew) created.push({ event: red, text: "Red card." });
   }
   const yellowPlayers = [
     ...new Map(
@@ -62,7 +84,7 @@ const createCardNotices = async (match, tournament) => {
     const before = total - thisMatch[event.playerUserId];
     // Notice each time the running total crosses a multiple of the threshold
     if (Math.floor(total / threshold) > Math.floor(before / threshold)) {
-      await liveRepository.createNoticeIfMissing({
+      const isNew = await liveRepository.createNoticeIfMissing({
         tournamentId: tournament.id,
         teamId: event.teamId,
         userId: event.playerUserId,
@@ -70,8 +92,10 @@ const createCardNotices = async (match, tournament) => {
         yellowCount: total,
         sourceMatchId: match.id,
       });
+      if (isNew) created.push({ event, text: `${total} yellow cards in this tournament.` });
     }
   }
+  await notifyCardNotices(match, tournament, created);
 };
 
 const listCardNotices = async (actor, tournamentId, { all }) => {

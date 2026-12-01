@@ -3,11 +3,13 @@ const staffRepository = require("../repositories/staff.repository");
 const inviteRepository = require("../repositories/invite.repository");
 const inviteService = require("./invite.service");
 const teamService = require("./team.service");
+const notificationService = require("./notification.service");
 const userService = require("./user.service");
 const { findManageableTournament } = require("./tournamentAccess.service");
 const emailTemplates = require("../utils/emailTemplates");
 const ApiError = require("../utils/ApiError");
 const { INVITE_TTL_DAYS, INVITE_TYPE } = require("../constants/invite.constants");
+const { NOTIFICATION_TYPE } = require("../constants/notification.constants");
 const { STAFF_ROLE, STAFF_STATUS, TEAM_RULES } = require("../constants/team.constants");
 
 const STAFF_ROLE_LABEL = Object.freeze({
@@ -82,6 +84,15 @@ const inviteStaff = async (actor, tournamentId, { staffRole, person }) => {
       ttlDays: INVITE_TTL_DAYS,
       needsAccountSetup: inviteService.needsAccountSetup(invitee),
     }),
+  });
+  await notificationService.notify({
+    type: NOTIFICATION_TYPE.STAFF_INVITE,
+    userIds: [invitee.id],
+    excludeUserId: actor.id,
+    title: `You're invited as ${STAFF_ROLE_LABEL[staffRole].toLowerCase()} for ${tournament.name}`,
+    body: `${actor.fullName} invited you. Accept or decline from your dashboard.`,
+    link: notificationService.links.dashboard(),
+    data: { tournamentId: tournament.uuid },
   });
   return presentStaff(await staffRepository.findStaffById(staffId));
 };

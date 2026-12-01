@@ -55,7 +55,7 @@ const createAccountSetupInvite = async (user, inviter, { transaction } = {}) => 
 };
 
 const sendAccountSetupEmail = (user, inviter, url) =>
-  emailService.sendEmail({
+  emailService.queueEmail({
     to: user.email,
     ...emailTemplates.accountSetupInvite({
       fullName: user.fullName,

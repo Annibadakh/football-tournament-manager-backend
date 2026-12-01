@@ -21,6 +21,7 @@ const {
   resolveEligibleTeams,
 } = require("./fixtureCommon.service");
 const { scheduleMatches } = require("./matchSchedule.service");
+const { TOURNAMENT_EVENT, tournamentEvent } = require("./matchNotification.service");
 const ApiError = require("../utils/ApiError");
 const fx = require("../utils/fixtures");
 const { TOURNAMENT_FORMAT } = require("../constants/tournament.constants");
@@ -338,7 +339,9 @@ const generateFixtures = async (actor, tournamentId, { legs, thirdPlace, replace
     }
   });
 
-  if (schedule) await scheduleMatches(actor, tournamentId, schedule);
+  // One "fixtures are out" notification, so scheduling here stays silent
+  if (schedule) await scheduleMatches(actor, tournamentId, schedule, { silent: true });
+  await tournamentEvent(TOURNAMENT_EVENT.FIXTURES_PUBLISHED, tournament.id, actor.id);
   return listMatches(actor, tournamentId, {});
 };
 

@@ -130,7 +130,18 @@ const teamRequestDecision = ({
     : `Your request for ${teamName} in ${tournamentName} was not approved.${reason ? ` Reason: ${reason}.` : ""}`,
 });
 
+// One layout for all optional notification emails (schedule changes, registrations, awards)
+const notificationEmail = ({ fullName, title, body, url }) => ({
+  subject: title,
+  html: layout(
+    title,
+    `<p>Hi ${escapeHtml(fullName)},</p>${body ? `<p>${escapeHtml(body)}</p>` : ""}${url ? buttonBlock(url, "Open Maidaan") : ""}<p style="font-size:12px;color:#66736C">You can turn these emails off in Account settings on Maidaan.</p>`,
+  ),
+  text: `${title}${body ? `\n\n${body}` : ""}${url ? `\n\nOpen: ${url}` : ""}\n\nYou can turn these emails off in Account settings on Maidaan.`,
+});
+
 module.exports = {
+  notificationEmail,
   emailVerificationOtp,
   passwordResetOtp,
   accountSetupInvite,

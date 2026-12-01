@@ -11,9 +11,11 @@ const {
   findViewableTournament,
 } = require("./tournamentAccess.service");
 const { getStandings } = require("./standings.service");
+const notificationService = require("./notification.service");
 const ApiError = require("../utils/ApiError");
 const { individualAwards, teamPlacings } = require("../utils/awards");
 const { AWARD_TYPE } = require("../constants/award.constants");
+const { NOTIFICATION_TYPE } = require("../constants/notification.constants");
 const { ACCOUNT_STATUS } = require("../constants/user.constants");
 const { MATCH_STAGE } = require("../constants/match.constants");
 const { MEMBER_STATUS, TEAM_STATUS } = require("../constants/team.constants");
@@ -60,11 +62,36 @@ const countBy = (rows, pickUser, pickTeam) => {
   return [...counts.values()];
 };
 
+const awardKey = (award) => `${award.type}:${award.title}:${award.teamId}:${award.userId}`;
+
+/**
+ * Tells each winner: the player for individual awards, the captain for team awards.
+ * Re-completing a tournament only announces awards that weren't there before.
+ */
+const notifyAwards = async (tournament, awards, actorId) => {
+  const teamIds = [...new Set(awards.filter((a) => !a.userId && a.teamId).map((a) => a.teamId))];
+  const teams = await teamRepository.findTeamsByIds(teamIds);
+  const captainByTeam = new Map(teams.map((team) => [team.id, team.captainUserId]));
+  await Promise.all(
+    awards.map((award) =>
+      notificationService.notify({
+        type: NOTIFICATION_TYPE.AWARD_WON,
+        userIds: [award.userId ?? captainByTeam.get(award.teamId)],
+        excludeUserId: actorId,
+        title: `${award.userId ? "You won" : "Your team won"}: ${award.title}`,
+        body: `${tournament.name}${award.value ? ` · ${award.value}` : ""}`,
+        link: notificationService.links.tournament(tournament),
+        data: { tournamentId: tournament.uuid },
+      }),
+    ),
+  );
+};
+
 /**
  * Rebuilds the automatic awards of a completed tournament: placings from the final /
  * table / groups, and Golden Boot, Most assists, Most POTM (ties share). Custom awards stay.
  */
-const recalculateAutomaticAwards = async (tournament) => {
+const recalculateAutomaticAwards = async (tournament, actorId = null) => {
   const [knockoutMatches, standings, goalEvents, potmMatches] = await Promise.all([
     matchRepository.findMatches(tournament.id, { stage: MATCH_STAGE.KNOCKOUT }),
     getStandings(null, tournament.uuid),
@@ -108,8 +135,18 @@ const recalculateAutomaticAwards = async (tournament) => {
       ),
     }),
   ];
+  const previous = new Set(
+    (await statsRepository.findAwardsByTournament(tournament.id))
+      .filter((award) => award.isAutomatic)
+      .map(awardKey),
+  );
   await sequelize.transaction((transaction) =>
     statsRepository.replaceAutomaticAwards(tournament.id, awards, { transaction }),
+  );
+  await notifyAwards(
+    tournament,
+    awards.filter((award) => !previous.has(awardKey(award))),
+    actorId,
   );
   return awards.length;
 };
@@ -149,6 +186,7 @@ const createCustomAward = async (actor, tournamentId, { title, teamId, playerId 
   const [created] = (await statsRepository.findAwardsByTournament(tournament.id)).filter(
     (item) => item.id === award.id,
   );
+  await notifyAwards(tournament, [{ title, teamId: team.id, userId }], actor.id);
   return presentAward(created);
 };
 

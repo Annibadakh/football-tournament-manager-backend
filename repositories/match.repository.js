@@ -1,5 +1,12 @@
 const { Op } = require("sequelize");
-const { GroupTeam, Match, Team, TournamentGround, TournamentGroup } = require("../models");
+const {
+  GroupTeam,
+  Match,
+  Team,
+  Tournament,
+  TournamentGround,
+  TournamentGroup,
+} = require("../models");
 const { MATCH_STATUS } = require("../constants/match.constants");
 
 const TEAM_ATTRIBUTES = ["id", "uuid", "name", "shortName", "status"];
@@ -110,6 +117,19 @@ const findMatchByUuid = (uuid, { transaction, lock = false } = {}) =>
     ...(lock && transaction && { lock: transaction.LOCK.UPDATE }),
   });
 
+// For background jobs (reminders): the match with its teams, ground and tournament
+const findMatchById = (id) =>
+  Match.findByPk(id, {
+    include: [
+      ...MATCH_INCLUDES,
+      {
+        model: Tournament,
+        as: "tournament",
+        attributes: ["id", "uuid", "slug", "name", "status", "organizerId"],
+      },
+    ],
+  });
+
 const findMatches = (tournamentId, filters = {}, { transaction } = {}) => {
   const where = { tournamentId };
   if (filters.stage) where.stage = filters.stage;
@@ -160,6 +180,7 @@ module.exports = {
   deleteMatch,
   maxMatchNumber,
   findMatchByUuid,
+  findMatchById,
   findMatches,
   findScheduledForClashes,
 };

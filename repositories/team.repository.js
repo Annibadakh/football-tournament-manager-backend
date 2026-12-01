@@ -40,6 +40,12 @@ const findTeamById = (id, { transaction, lock = false } = {}) =>
     ...(lock && transaction && { lock: transaction.LOCK.UPDATE }),
   });
 
+// Light rows: id, name and captain
+const findTeamsByIds = (ids) =>
+  ids.length
+    ? Team.findAll({ where: { id: ids }, attributes: ["id", "name", "captainUserId"] })
+    : [];
+
 const findTeamsByTournament = (tournamentId, { statuses }) =>
   Team.findAll({
     where: { tournamentId, ...(statuses && { status: statuses }) },
@@ -162,6 +168,7 @@ const releaseTeamMembers = async (teamId, { transaction }) => {
 };
 
 module.exports = {
+  findTeamsByIds,
   releaseTeamMembers,
   createTeam,
   updateTeam,
