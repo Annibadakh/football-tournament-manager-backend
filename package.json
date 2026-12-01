@@ -19,7 +19,9 @@
     "db:reset": "sequelize-cli db:migrate:undo:all && sequelize-cli db:migrate && sequelize-cli db:seed:all",
     "make:migration": "sequelize-cli migration:generate --name",
     "make:seeder": "sequelize-cli seed:generate --name",
-    "create:superadmin": "node scripts/createSuperadmin.js"
+    "create:superadmin": "node scripts/createSuperadmin.js",
+    "test:api": "tests/api/run-all.sh",
+    "test:api:bootstrap": "node tests/api/bootstrap.mjs"
   },
   "license": "ISC",
   "type": "commonjs",
@@ -59,6 +61,7 @@
     "pino-pretty": "^13.2.0",
     "prettier": "^3.10.1",
     "sequelize-cli": "^6.6.5",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.3.2",
     "vitest": "^5.1.2"
   },

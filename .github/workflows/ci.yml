@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [version-2, main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, format, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+
+  api:
+    name: API suites (MySQL + Redis + S3 emulator)
+    needs: checks
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: maidaan_test
+          MYSQL_USER: maidaan
+          MYSQL_PASSWORD: maidaan
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd="redis-cli ping" --health-interval=5s --health-retries=10
+    env:
+      # Test-only values; nothing here is a real secret
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_NAME: maidaan_test
+      DB_USER: maidaan
+      DB_PASSWORD: maidaan
+      JWT_ACCESS_SECRET: ci-only-secret-that-is-at-least-32-characters-long
+      APP_URL: http://localhost:5173
+      CORS_ORIGINS: http://localhost:5173
+      REDIS_URL: redis://127.0.0.1:6379
+      AWS_REGION: ap-south-1
+      AWS_S3_BUCKET: maidaan-ci
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      S3_ENDPOINT: http://localhost:5099
+      API_LOG: /tmp/maidaan-api.log
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - name: Start the S3 emulator (moto)
+        run: |
+          pip install "moto[server]"
+          nohup moto_server -p 5099 > /tmp/moto.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:5099 > /dev/null && break; sleep 1; done
+          curl -sf -X PUT http://localhost:5099/maidaan-ci
+      - name: Migrate and seed
+        run: |
+          npx sequelize-cli db:migrate
+          npx sequelize-cli db:seed:all
+      - run: npm run test:api
+      - name: Keep the server log when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-log
+          path: /tmp/maidaan-api.log

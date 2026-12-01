@@ -1,6 +1,6 @@
 # Phase 8: Notifications, scale & launch readiness (module plan)
 
-Status: **8A and 8B done**, 8C next (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
+Status: **8A and 8B done**, **8C in progress** (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
 Goal: in-app and email notifications on a background job queue, Redis caching for the heavy and frequent requests (items left from `plans/review-2026-11-30.md`), then everything needed to launch: PWA, error monitoring, CI and deployment.
 
 ## Decisions (confirmed 2026-12-01)
@@ -97,6 +97,19 @@ Unit: event → recipient rules, preferences, queue fallback without Redis. E2E:
 ---
 
 ## 8C Launch readiness
+
+### 8C decisions (confirmed 2026-12-01)
+| Topic | Decision |
+|---|---|
+| Hosting | **AWS, Mumbai**: one Lightsail/EC2 VM per environment running Docker Compose (API, worker, Redis, Caddy) |
+| Web app | Served from the **same VM by Caddy** (automatic HTTPS); Caddy also proxies the API and Socket.IO |
+| Domains | Production `maidaanapp.live` + `api.maidaanapp.live`; staging `staging.maidaanapp.live` + `api.staging.maidaanapp.live` |
+| Database | Production: **Amazon RDS MySQL 8** (daily automatic backups, point-in-time restore). Staging: MySQL in Docker on its VM, nightly dump to S3 |
+| Deploys | **Manual for both**: `./deploy.sh staging` / `./deploy.sh production` on the VM (pull, build, migrate, restart) |
+| Error monitoring | **Sentry free tier**, backend and frontend; only user ids are sent (no names, emails, phones, request bodies or cookies) |
+| PWA | **Install + offline shell**: installable with the Maidaan icon; opens offline with an "offline" notice; data is never cached, so scores are never stale |
+| CI | GitHub Actions in both repos: lint, unit tests, frontend build; backend also runs the API suites against MySQL + Redis (suites move into the repo) |
+
 | Item | Plan |
 |---|---|
 | PWA | Manifest + icons, install prompt, service worker that caches the app shell (offline page; data stays online-only) |

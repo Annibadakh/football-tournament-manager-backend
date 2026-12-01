@@ -24,5 +24,19 @@ module.exports = [
     files: ["tests/**/*.js", "vitest.config.mjs"],
     languageOptions: { sourceType: "module", globals: { ...globals.node, ...globals.vitest } },
   },
+  // API suites (tests/api): scripts run with node against a live server
+  {
+    files: ["tests/api/**/*.mjs", "tests/api/**/*.cjs"],
+    languageOptions: { ecmaVersion: "latest", globals: { ...globals.node } },
+    rules: {
+      // Suites keep a few setup values for readability; they strip ANSI colours from the server log
+      "no-unused-vars": "warn",
+      "no-control-regex": "off",
+    },
+  },
+  {
+    files: ["tests/api/**/*.cjs"],
+    languageOptions: { sourceType: "commonjs" },
+  },
   prettier,
 ];
