@@ -9,6 +9,7 @@ const { startWorkers, closeQueues } = require("./jobs/queue");
 const { closeSharedRedis } = require("./config/redis");
 require("./jobs/handlers");
 const { scheduleCleanup } = require("./services/maintenance.service");
+const { scheduleCmsStatsFlush } = require("./services/cmsStats.service");
 
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
@@ -26,6 +27,7 @@ const startServer = async () => {
   if (config.runWorkers) {
     startWorkers();
     scheduleCleanup();
+    scheduleCmsStatsFlush();
   }
   if (!config.redis.isConfigured) {
     logger.warn("REDIS_URL not set: jobs run in-process and delayed reminders are lost on restart");

@@ -15,14 +15,14 @@ const createRedisConnection = (name, options = {}) => {
   return connection;
 };
 
-// One shared connection for caches and rate limits. It fails fast while Redis is down
-// (no queueing), so callers fall back to the database instead of hanging.
+// One shared connection for caches and rate limits. Commands wait for the connection at start-up
+// but give up after a second while Redis is down, so callers fall back to the database.
 let sharedClient;
 const getSharedRedis = () => {
   if (!config.redis.isConfigured) return null;
   sharedClient ??= createRedisConnection("shared", {
     maxRetriesPerRequest: 1,
-    enableOfflineQueue: false,
+    commandTimeout: 1000,
   });
   return sharedClient;
 };

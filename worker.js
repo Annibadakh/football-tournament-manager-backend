@@ -8,6 +8,7 @@ const { closeSharedRedis } = require("./config/redis");
 const { initEmitterOnly, closeRealtime } = require("./services/realtime.service");
 require("./jobs/handlers");
 const { scheduleCleanup } = require("./services/maintenance.service");
+const { scheduleCmsStatsFlush } = require("./services/cmsStats.service");
 
 const start = async () => {
   if (!config.redis.isConfigured) {
@@ -18,6 +19,7 @@ const start = async () => {
   initEmitterOnly();
   startWorkers();
   scheduleCleanup();
+  scheduleCmsStatsFlush();
 
   const shutdown = async () => {
     await closeQueues();

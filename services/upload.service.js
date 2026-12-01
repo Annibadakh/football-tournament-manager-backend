@@ -1,6 +1,6 @@
 const crypto = require("crypto");
 const storageService = require("./storage.service");
-const { findManageableTournament } = require("./tournamentAccess.service");
+const { findManageableTournament, isAdmin } = require("./tournamentAccess.service");
 const ApiError = require("../utils/ApiError");
 const {
   UPLOAD_PURPOSE,
@@ -15,6 +15,8 @@ const TOURNAMENT_PURPOSES = [UPLOAD_PURPOSE.TOURNAMENT_LOGO, UPLOAD_PURPOSE.TOUR
 
 // Files are filed under their owner: the user for profile photos, the tournament for its images
 const resolveOwnerUuid = async (user, purpose, entityId) => {
+  if (purpose === UPLOAD_PURPOSE.CMS_IMAGE && !isAdmin(user))
+    throw ApiError.forbidden("Only admins can upload home page images");
   if (!TOURNAMENT_PURPOSES.includes(purpose)) return user.uuid;
   if (!entityId) throw fieldError("entityId", "Tournament is required for this upload");
   return (await findManageableTournament(user, entityId)).uuid;

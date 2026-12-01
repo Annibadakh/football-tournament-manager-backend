@@ -4,6 +4,7 @@ const UPLOAD_PURPOSE = Object.freeze({
   PROFILE_PHOTO: 1,
   TOURNAMENT_LOGO: 2,
   TOURNAMENT_BANNER: 3,
+  CMS_IMAGE: 4,
 });
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -24,6 +25,12 @@ const UPLOAD_RULES = Object.freeze({
     maxBytes: 4 * MB,
     contentTypes: IMAGE_TYPES,
     keyPrefix: (tournamentUuid) => `tournaments/${tournamentUuid}/banner/`,
+  },
+  // Home posters and sponsored cards (admins); one folder per uploading admin
+  [UPLOAD_PURPOSE.CMS_IMAGE]: {
+    maxBytes: 4 * MB,
+    contentTypes: IMAGE_TYPES,
+    keyPrefix: (userUuid) => `cms/${userUuid}/`,
   },
 });
 

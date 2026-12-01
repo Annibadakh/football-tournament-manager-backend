@@ -12,6 +12,7 @@ const JOB = Object.freeze({
   TOURNAMENT_EVENT: "tournament-event",
   PUBLISH_LIVE: "publish-live",
   CLEANUP: "cleanup",
+  FLUSH_CMS_STATS: "flush-cms-stats",
 });
 
 const DAY_SECONDS = 24 * 60 * 60;

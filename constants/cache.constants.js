@@ -11,4 +11,7 @@ const CACHE_TTL = Object.freeze({
 // Public GETs anonymous visitors can share through a browser/CDN cache
 const PUBLIC_CACHE_SECONDS = Object.freeze({ LIVE: 5, TOURNAMENT_READS: 15 });
 
-module.exports = { CACHE_PREFIX, CACHE_TTL, PUBLIC_CACHE_SECONDS };
+// Bumped on every home content (CMS) change so the cached home page refreshes at once
+const HOME_CONTENT_VERSION_KEY = "cmsv";
+
+module.exports = { CACHE_PREFIX, CACHE_TTL, PUBLIC_CACHE_SECONDS, HOME_CONTENT_VERSION_KEY };

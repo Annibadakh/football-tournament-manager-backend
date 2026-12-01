@@ -4,6 +4,11 @@ const healthRoutes = require("./health.routes");
 const inviteRoutes = require("./invite.routes");
 const awardRoutes = require("./award.routes");
 const cardNoticeRoutes = require("./cardNotice.routes");
+const cmsRoutes = require("./cms.routes");
+const cmsController = require("../controllers/cms.controller");
+const { homeQuerySchema } = require("../validations/cms.schema");
+const { validate } = require("../middlewares/validate.middleware");
+const { publicCache } = require("../middlewares/cache.middleware");
 const streamRoutes = require("./stream.routes");
 const matchRoutes = require("./match.routes");
 const meRoutes = require("./me.routes");
@@ -40,6 +45,9 @@ router.use("/matches", matchRoutes);
 router.use("/card-notices", cardNoticeRoutes);
 router.use("/streams", streamRoutes);
 router.use("/awards", awardRoutes);
+router.use("/cms", cmsRoutes);
+// Home page: location, CMS items and feed sections (the same for everyone at a location)
+router.get("/home", publicCache(30), validate({ query: homeQuerySchema }), cmsController.getHome);
 router.get("/tournament-categories", tournamentController.listCategories);
 
 module.exports = router;

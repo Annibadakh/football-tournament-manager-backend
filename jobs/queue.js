@@ -93,6 +93,25 @@ const scheduleDaily = async (queueName, jobName, { id, pattern, timezone }) => {
   }
 };
 
+/** Like scheduleDaily, but every `everyMs` (e.g. writing counters to MySQL every 5 minutes). */
+const scheduleEvery = async (queueName, jobName, { id, everyMs }) => {
+  if (!config.redis.isConfigured) {
+    const timer = setInterval(() => runInProcess(queueName, jobName, {}), everyMs);
+    timer.unref?.();
+    intervals.add(timer);
+    return;
+  }
+  try {
+    await getQueue(queueName).upsertJobScheduler(
+      id,
+      { every: everyMs },
+      { name: jobName, data: {} },
+    );
+  } catch (err) {
+    logger.error({ err, id }, "Could not schedule job");
+  }
+};
+
 const startWorkers = () => {
   if (!config.redis.isConfigured || workers.length) return;
   Object.values(QUEUE).forEach((queueName) => {
@@ -128,6 +147,7 @@ module.exports = {
   registerHandler,
   addJob,
   scheduleDaily,
+  scheduleEvery,
   startWorkers,
   closeQueues,
   runHandler,
