@@ -78,6 +78,8 @@ Copy `.env.example` to `.env` in the backend root. The server checks every value
 | `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX` | 15 min, 300, 20 | Visitors per IP; login/OTP per IP. Counters are in Redis when `REDIS_URL` is set |
 | `RATE_LIMIT_USER_MAX` | `600` | Signed-in users, per user per window |
 | `LIVE_RATE_LIMIT_PER_MINUTE` | `120` | Live match polls, per IP per minute (their own budget) |
+| `DB_SSL_RDS` | `false` | `true` in production: encrypted, verified connection to Amazon RDS |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_TRACES_SAMPLE_RATE`, `APP_VERSION` | empty / `NODE_ENV` / `0` / empty | Error monitoring (Sentry, off when empty). `deploy.sh` sets `APP_VERSION` to the git commits |
 | `RUN_WORKERS` | `true` | Queue workers run inside the API. Set `false` on the API servers when `npm run worker` runs them as a separate process (needs `REDIS_URL`) |
 
 ### Example: local development
@@ -191,6 +193,9 @@ npm run dev
 | Logged out on every refresh in production | Use HTTPS. When the frontend and API are on different domains, set `COOKIE_SAME_SITE=none` |
 | No OTP email arrives | Without SMTP the code is in the server log. With Gmail, check the app password and `SMTP_SECURE=true` on port 465 |
 | Uploads fail with a CORS error | Add the frontend origin to the S3 bucket CORS config |
-| Notifications don't appear instantly | The bell connects over Socket.IO to the API origin: the proxy (Nginx) must pass WebSocket upgrades for `/socket.io/` (`proxy_set_header Upgrade $http_upgrade; proxy_set_header Connection "upgrade";`). The app still catches up when the tab regains focus |
+| Notifications don't appear instantly | The bell connects over Socket.IO to the API origin, so the proxy must pass WebSocket upgrades for `/socket.io/` (the Caddy setup in `deploy/` does). The app still catches up when the tab regains focus |
 | Emails are late or missing with Redis on | Check the worker is running (`Queue workers started` in the log, or `npm run worker`). Failed emails retry 5 times over ~15 minutes; failures are kept 7 days in Redis (`bull:email:failed`) |
 | "Online payments are not set up yet" | Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`, then restart |
+
+
+Servers, Docker and deploys: see [07-deployment.md](./07-deployment.md).

@@ -31,6 +31,8 @@ const envSchema = z.object({
   DB_USER: z.string().min(1),
   DB_PASSWORD: z.string().default(""),
   DB_LOGGING: booleanFlag(false),
+  // Encrypted connection to Amazon RDS (verifies RDS's certificate). Leave false locally
+  DB_SSL_RDS: booleanFlag(false),
 
   APP_URL: z.url().default("http://localhost:5173"),
 
@@ -149,6 +151,7 @@ const config = Object.freeze({
     user: env.DB_USER,
     password: env.DB_PASSWORD,
     logging: env.DB_LOGGING,
+    sslRds: env.DB_SSL_RDS,
   }),
   appUrl: env.APP_URL.replace(/\/$/, ""),
   auth: Object.freeze({

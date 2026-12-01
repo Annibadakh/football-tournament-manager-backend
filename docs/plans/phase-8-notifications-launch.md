@@ -1,6 +1,6 @@
 # Phase 8: Notifications, scale & launch readiness (module plan)
 
-Status: **8A and 8B done**, **8C in progress** (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
+Status: **Done** (8A, 8B, 8C; decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
 Goal: in-app and email notifications on a background job queue, Redis caching for the heavy and frequent requests (items left from `plans/review-2026-11-30.md`), then everything needed to launch: PWA, error monitoring, CI and deployment.
 
 ## Decisions (confirmed 2026-12-01)
@@ -133,3 +133,10 @@ Unit: event → recipient rules, preferences, queue fallback without Redis. E2E:
 - **Search**: FULLTEXT on `tournaments.name` and `places(name, area, city, district)`; all words must match as word prefixes; 1–2 letters fall back to a name prefix. List count without the joins.
 - **Places** autocomplete cached 24 h. **Nightly cleanup** (sessions 30 d, OTPs 7 d, invites 90 d, notifications 90 d) as a BullMQ job scheduler (in-process timer without Redis).
 - **Tests**: 133 backend unit tests (14 new), 84 frontend (4 new); new API suite 40/40; all 9 earlier suites pass; rate limits checked with tiny limits (429 after the limit, live polls on their own budget); browser: kick-off and goals appear for a logged-out visitor with no polling.
+
+## 8C outcome
+- **CI** (`.github/workflows/ci.yml`, both repos): lint, format, unit tests (+ build for the web app); the backend also runs the 10 API suites (`tests/api`, ~520 checks) against MySQL 8, Redis and a moto S3 emulator. Green on GitHub.
+- **Sentry**: backend (`instrument.js`, `config/sentry.js`: unexpected 500s and jobs that fail their last retry) and web app (`utils/monitoring.js`, loaded only with a DSN). Only the public user id is sent; bodies, cookies, auth headers, query strings, IPs, invite tokens and console output are stripped. Checked by capturing real reports locally.
+- **PWA**: manifest + icons, service worker precaching the app shell (~1 MB, no API data), "new version → Reload" prompt, offline banner, "Couldn't load" states with Try again, Install app button.
+- **Tests**: standings (custom points, forfeits, head-to-head, three-way ties, form), permissions (manage/see/score matrix), payments (webhook settle/refund-due/idempotent/forged, who can start a payment). Backend 155 unit tests, web app 87.
+- **Deployment** (`Dockerfile` in both repos, `deploy/`): Docker Compose (Caddy web + API proxy with automatic HTTPS, api, worker, Redis, MySQL for staging), `deploy.sh` / `run.sh` / backup + restore scripts, RDS over TLS (`DB_SSL_RDS`), guide and runbook in `docs/07-deployment.md`. Rehearsed end to end on Docker here: deploy (build → migrate → start → health), seed + superadmin via `run.sh`, Caddy headers and SPA routing, WebSocket through Caddy, a push from the worker container reaching a client, dump + restore.

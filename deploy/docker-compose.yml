@@ -1,0 +1,101 @@
+# One environment (staging or production) on one VM. Started by deploy.sh with
+#   docker compose -p maidaan-<env> --env-file .env.<env> [--profile local-db] up -d
+# Production uses Amazon RDS (no local-db profile); staging runs MySQL here.
+name: maidaan
+
+x-api-env: &api-env
+  env_file: .env.${DEPLOY_ENV:?set DEPLOY_ENV (deploy.sh does)}
+  environment: &api-environment
+    NODE_ENV: production
+    PORT: "5000"
+    REDIS_URL: redis://redis:6379
+    APP_VERSION: ${APP_VERSION:-dev}
+
+services:
+  api:
+    build:
+      context: ..
+      args:
+        APP_VERSION: ${APP_VERSION:-dev}
+    image: maidaan-api:${APP_VERSION:-dev}
+    <<: *api-env
+    environment:
+      <<: *api-environment
+      # The worker container runs the queues and the nightly cleanup
+      RUN_WORKERS: "false"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: &logging
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  worker:
+    image: maidaan-api:${APP_VERSION:-dev}
+    <<: *api-env
+    command: ["node", "worker.js"]
+    healthcheck:
+      disable: true
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: public.ecr.aws/docker/library/redis:7-alpine
+    # Queues need every key kept (noeviction) and saved to disk (append-only file)
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes: [redis-data:/data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    build:
+      context: ${FRONTEND_DIR:-../../football-tournament-manager-frontend}
+      args:
+        VITE_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL}/api/v1
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+        VITE_APP_ENV: ${SENTRY_ENVIRONMENT:-production}
+        VITE_APP_VERSION: ${APP_VERSION:-dev}
+    image: maidaan-web:${APP_VERSION:-dev}
+    env_file: .env.${DEPLOY_ENV}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [api]
+    restart: unless-stopped
+    logging: *logging
+
+  # Staging only (production uses RDS): docker compose --profile local-db
+  mysql:
+    profiles: [local-db]
+    image: public.ecr.aws/docker/library/mysql:8.0
+    environment:
+      MYSQL_DATABASE: ${DB_NAME}
+      MYSQL_USER: ${DB_USER}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  redis-data:
+  mysql-data:
+  caddy-data:
+  caddy-config:
