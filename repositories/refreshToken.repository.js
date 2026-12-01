@@ -26,7 +26,14 @@ const revokeAllUserTokens = (userId, { transaction } = {}) =>
     { where: { userId, revokedAt: { [Op.is]: null } }, transaction },
   );
 
+// Cleanup: sessions that expired or were revoked before `before`
+const deleteStaleRefreshTokens = (before) =>
+  RefreshToken.destroy({
+    where: { [Op.or]: [{ expiresAt: { [Op.lt]: before } }, { revokedAt: { [Op.lt]: before } }] },
+  });
+
 module.exports = {
+  deleteStaleRefreshTokens,
   createRefreshToken,
   findRefreshTokenByHash,
   revokeRefreshToken,

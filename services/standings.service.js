@@ -2,6 +2,8 @@
 const liveRepository = require("../repositories/live.repository");
 const matchRepository = require("../repositories/match.repository");
 const { findViewableTournament } = require("./tournamentAccess.service");
+const cache = require("./cache.service");
+const { CACHE_TTL } = require("../constants/cache.constants");
 const ml = require("../utils/matchLogic");
 const { presentPerson } = require("../utils/person");
 const { TOURNAMENT_FORMAT } = require("../constants/tournament.constants");
@@ -49,8 +51,7 @@ const presentRow = (row) => ({
   form: row.form,
 });
 
-const getStandings = async (viewer, tournamentId) => {
-  const tournament = await findViewableTournament(viewer, tournamentId);
+const computeStandings = async (tournament) => {
   const points = {
     win: tournament.pointsWin,
     draw: tournament.pointsDraw,
@@ -89,8 +90,7 @@ const getStandings = async (viewer, tournamentId) => {
   return { tables: [] };
 };
 
-const getLeaders = async (viewer, tournamentId) => {
-  const tournament = await findViewableTournament(viewer, tournamentId);
+const computeLeaders = async (tournament) => {
   const goals = await liveRepository.findScoringEvents(tournament.id);
   const tally = (pick) => {
     const counts = new Map();
@@ -117,4 +117,19 @@ const getLeaders = async (viewer, tournamentId) => {
   return { scorers: tally((event) => event.player), assists: tally((event) => event.assist) };
 };
 
-module.exports = { groupTables, getStandings, getLeaders };
+// Cached per tournament; any change to its matches, teams or events clears it (cacheInvalidation)
+const getStandings = async (viewer, tournamentId) => {
+  const tournament = await findViewableTournament(viewer, tournamentId);
+  return cache.rememberForTournament(tournament.id, "standings", CACHE_TTL.TOURNAMENT_READS, () =>
+    computeStandings(tournament),
+  );
+};
+
+const getLeaders = async (viewer, tournamentId) => {
+  const tournament = await findViewableTournament(viewer, tournamentId);
+  return cache.rememberForTournament(tournament.id, "leaders", CACHE_TTL.TOURNAMENT_READS, () =>
+    computeLeaders(tournament),
+  );
+};
+
+module.exports = { groupTables, getStandings, getLeaders, computeStandings };

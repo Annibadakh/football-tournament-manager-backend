@@ -1,4 +1,6 @@
 const express = require("express");
+const { publicCache } = require("../middlewares/cache.middleware");
+const { PUBLIC_CACHE_SECONDS } = require("../constants/cache.constants");
 const tournamentController = require("../controllers/tournament.controller");
 const matchController = require("../controllers/match.controller");
 const streamController = require("../controllers/stream.controller");
@@ -154,6 +156,7 @@ router.post(
 );
 router.get(
   "/:tournamentId/matches",
+  publicCache(PUBLIC_CACHE_SECONDS.TOURNAMENT_READS),
   optionalAuthenticate,
   validate({ ...params, query: matchSchemas.listMatchesQuerySchema }),
   matchController.listMatches,
@@ -166,6 +169,7 @@ router.post(
 );
 router.get(
   "/:tournamentId/bracket",
+  publicCache(PUBLIC_CACHE_SECONDS.TOURNAMENT_READS),
   optionalAuthenticate,
   validate(params),
   matchController.getBracket,
@@ -173,12 +177,14 @@ router.get(
 
 router.get(
   "/:tournamentId/standings",
+  publicCache(PUBLIC_CACHE_SECONDS.TOURNAMENT_READS),
   optionalAuthenticate,
   validate(params),
   matchController.getStandings,
 );
 router.get(
   "/:tournamentId/leaders",
+  publicCache(PUBLIC_CACHE_SECONDS.TOURNAMENT_READS),
   optionalAuthenticate,
   validate(params),
   matchController.getLeaders,

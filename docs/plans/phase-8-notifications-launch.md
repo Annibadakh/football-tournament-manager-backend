@@ -1,6 +1,6 @@
 # Phase 8: Notifications, scale & launch readiness (module plan)
 
-Status: **8A done**, 8B next (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
+Status: **8A and 8B done**, 8C next (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
 Goal: in-app and email notifications on a background job queue, Redis caching for the heavy and frequent requests (items left from `plans/review-2026-11-30.md`), then everything needed to launch: PWA, error monitoring, CI and deployment.
 
 ## Decisions (confirmed 2026-12-01)
@@ -74,6 +74,15 @@ Unit: event → recipient rules, preferences, queue fallback without Redis. E2E:
 ---
 
 ## 8B Caching & scale (from the review)
+
+### 8B decisions (confirmed 2026-12-01)
+| Topic | Decision |
+|---|---|
+| Image links | **Reuse signed links**: the bucket stays private; each image is signed for a fixed 6-hour window, so the same image keeps the same link and browsers can cache it |
+| Rate limits | Counters in Redis. Signed-in users **600 / 15 min per user**; visitors **300 / 15 min per IP**; live match updates their own **120 / min per IP**; login / OTP stays **20 / 15 min** |
+| Cleanup (nightly) | Expired or revoked sessions: 30 days after expiry. Used or expired OTP codes: 7 days. Expired or used invites: 90 days. Notifications: 90 days. Match logs and payments: kept |
+| Live viewers | Visitors may connect **read-only** to public match rooms for instant score updates; only signed-in users get a private notification room. Polling stays as the fallback |
+
 | # | Item | Plan |
 |---|---|---|
 | H1 | Live polling | Live state of each match cached in Redis, rebuilt after each scorer action; "unchanged" polls cost no database query |
@@ -102,3 +111,12 @@ Unit: event → recipient rules, preferences, queue fallback without Redis. E2E:
 - **Backend**: `jobs/queue.js` (BullMQ on Redis; without `REDIS_URL` jobs run in-process), all emails on a retried queue (OTP first), `notifications` table + API, `/me/notification-settings`, Socket.IO with the Redis adapter, `npm run worker`. Events wired in team, squad, staff, payment, fixture, schedule, live, card notice, award and tournament services; schedule/result/tournament events are resolved in the worker (`matchNotification.service`). Kick-off reminder job 60 min before, ignored if the time changed or the match isn't scheduled any more.
 - **Frontend**: bell + live toasts, notifications page with email switches (see the frontend `docs/plans/phase-8a-notifications.md`).
 - **Tests**: 119 backend unit tests (15 new), 80 frontend (12 new); new API suite 65/65 with Redis and 65/65 without it; the earlier 8 API suites (422 checks) still pass with the queue on; browser checks on desktop and phone (dark).
+
+## 8B outcome
+- **Caches** (`cache.service`: Redis, or in-process without it): live state per match (`liveState.service`), standings, leaders, bracket and match lists per tournament version. `cacheInvalidation.service` registers Sequelize hooks on every model that feeds those pages, so any create/update/delete bumps the tournament's version after commit and refreshes a changed match's live state. Public GETs send `Cache-Control: public, max-age=15` (live: 5) to visitors only.
+- **Live push**: visitors connect read-only; `match:watch` joins `match:<uuid>` after the same visibility check as the API and gets the current state in the reply; every match change is pushed as `match:update`. The page polls every 60 s while connected (10 s without).
+- **Rate limits** in Redis (`rl:` keys), per user / per visitor IP / live per minute, failing open if Redis is down.
+- **Image links** signed per 6-hour window with `Cache-Control: private, max-age=21600, immutable`.
+- **Search**: FULLTEXT on `tournaments.name` and `places(name, area, city, district)`; all words must match as word prefixes; 1–2 letters fall back to a name prefix. List count without the joins.
+- **Places** autocomplete cached 24 h. **Nightly cleanup** (sessions 30 d, OTPs 7 d, invites 90 d, notifications 90 d) as a BullMQ job scheduler (in-process timer without Redis).
+- **Tests**: 133 backend unit tests (14 new), 84 frontend (4 new); new API suite 40/40; all 9 earlier suites pass; rate limits checked with tiny limits (429 after the limit, live polls on their own budget); browser: kick-off and goals appear for a logged-out visitor with no polling.

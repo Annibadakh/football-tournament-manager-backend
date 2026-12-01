@@ -3,8 +3,10 @@ const config = require("./config/env");
 const logger = require("./config/logger");
 const { sequelize } = require("./models");
 const { startWorkers, closeQueues } = require("./jobs/queue");
+const { closeSharedRedis } = require("./config/redis");
 const { initEmitterOnly, closeRealtime } = require("./services/realtime.service");
 require("./jobs/handlers");
+const { scheduleCleanup } = require("./services/maintenance.service");
 
 const start = async () => {
   if (!config.redis.isConfigured) {
@@ -14,10 +16,12 @@ const start = async () => {
   await sequelize.authenticate();
   initEmitterOnly();
   startWorkers();
+  scheduleCleanup();
 
   const shutdown = async () => {
     await closeQueues();
     await closeRealtime();
+    await closeSharedRedis();
     await sequelize.close();
     process.exit(0);
   };

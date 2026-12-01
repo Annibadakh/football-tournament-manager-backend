@@ -2,12 +2,12 @@
 const { sequelize } = require("../models");
 const liveRepository = require("../repositories/live.repository");
 const matchRepository = require("../repositories/match.repository");
-const tournamentRepository = require("../repositories/tournament.repository");
 const userRepository = require("../repositories/user.repository");
 const storageService = require("./storage.service");
 const streamService = require("./stream.service");
 const { createCardNotices, presentNotice } = require("./cardNotice.service");
 const { groupTables } = require("./standings.service");
+const { getCachedLive, liveState, loadMatch } = require("./liveState.service");
 const { MATCH_EVENT, matchEvent } = require("./matchNotification.service");
 const {
   assertViewable,
@@ -18,7 +18,6 @@ const {
 const { matchSettingsOf, presentMatch } = require("./fixtureCommon.service");
 const ApiError = require("../utils/ApiError");
 const ml = require("../utils/matchLogic");
-const { presentPerson } = require("../utils/person");
 const { ACCOUNT_STATUS } = require("../constants/user.constants");
 const { TEAM_STATUS } = require("../constants/team.constants");
 const { TOURNAMENT_FORMAT, TOURNAMENT_STATUS } = require("../constants/tournament.constants");
@@ -47,29 +46,6 @@ const fieldError = (field, message) => ApiError.badRequest(message, [{ field, me
 
 // ---------- presenters ----------
 
-const presentEvent = (event) => ({
-  id: event.uuid,
-  type: event.type,
-  team: event.team && {
-    id: event.team.uuid,
-    name: event.team.name,
-    shortName: event.team.shortName,
-  },
-  player: presentPerson(event.player),
-  assist: presentPerson(event.assist),
-  minute: event.minute,
-  period: event.period,
-  isSecondYellow: event.isSecondYellow,
-  createdAt: event.createdAt,
-});
-
-const loadMatch = async (matchUuid) => {
-  const match = await matchRepository.findMatchByUuid(matchUuid);
-  if (!match) throw ApiError.notFound("Match not found");
-  const tournament = await tournamentRepository.findTournamentById(match.tournamentId);
-  return { match, tournament };
-};
-
 const loadForScorer = async (actor, matchUuid) => {
   const loaded = await loadMatch(matchUuid);
   if (!(await canScore(actor, loaded.tournament)))
@@ -90,25 +66,6 @@ const assertLive = (match) => {
 };
 
 // ---------- shared state ----------
-
-const liveState = async (match, tournament) => {
-  const events = await liveRepository.findMatchEvents(match.id);
-  const settings = matchSettingsOf(tournament);
-  return {
-    id: match.uuid,
-    status: match.status,
-    period: match.period,
-    periodStartedAt: match.periodStartedAt,
-    minute: ml.currentMinute(match.period, match.periodStartedAt, settings),
-    homeScore: match.homeScore,
-    awayScore: match.awayScore,
-    decidedBy: match.decidedBy,
-    winnerTeamId: match.winnerTeam?.uuid ?? null,
-    version: match.version,
-    serverTime: new Date(),
-    events: events.map(presentEvent),
-  };
-};
 
 const refreshed = (matchUuid) => matchRepository.findMatchByUuid(matchUuid);
 
@@ -649,13 +606,8 @@ const getMatchDetail = async (viewer, matchUuid) => {
 };
 
 // Light poll: unchanged since `since` → just the version
-const getLive = async (viewer, matchUuid, { since }) => {
-  const { match, tournament } = await loadMatch(matchUuid);
-  assertViewable(viewer, tournament);
-  if (since && since === match.version)
-    return { id: match.uuid, version: match.version, unchanged: true };
-  return liveState(match, tournament);
-};
+// Served from the live cache (cleared on every change to the match), so polls rarely hit MySQL
+const getLive = (viewer, matchUuid, { since }) => getCachedLive(viewer, matchUuid, { since });
 
 const presentMember = (member, noticesByUser) => ({
   id: member.user.uuid,

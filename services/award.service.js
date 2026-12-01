@@ -10,7 +10,7 @@ const {
   findManageableTournament,
   findViewableTournament,
 } = require("./tournamentAccess.service");
-const { getStandings } = require("./standings.service");
+const { computeStandings } = require("./standings.service");
 const notificationService = require("./notification.service");
 const ApiError = require("../utils/ApiError");
 const { individualAwards, teamPlacings } = require("../utils/awards");
@@ -94,7 +94,7 @@ const notifyAwards = async (tournament, awards, actorId) => {
 const recalculateAutomaticAwards = async (tournament, actorId = null) => {
   const [knockoutMatches, standings, goalEvents, potmMatches] = await Promise.all([
     matchRepository.findMatches(tournament.id, { stage: MATCH_STAGE.KNOCKOUT }),
-    getStandings(null, tournament.uuid),
+    computeStandings(tournament),
     statsRepository.findGoalEvents({ tournamentId: tournament.id }),
     statsRepository.findPotmMatches({ tournamentId: tournament.id }),
   ]);

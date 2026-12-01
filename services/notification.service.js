@@ -17,8 +17,8 @@ const {
   EMAIL_GROUP_BY_TYPE,
   NOTIFICATION_RULES,
   NOTIFICATION_TYPE,
-  SOCKET_EVENT,
 } = require("../constants/notification.constants");
+const { SOCKET_EVENT } = require("../constants/realtime.constants");
 
 // ---------- presenters ----------
 

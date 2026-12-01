@@ -1,6 +1,7 @@
 const QUEUE = Object.freeze({
   EMAIL: "email",
   NOTIFY: "notify",
+  MAINTENANCE: "maintenance",
 });
 
 const JOB = Object.freeze({
@@ -9,6 +10,8 @@ const JOB = Object.freeze({
   MATCH_REMINDER: "match-reminder",
   MATCH_EVENT: "match-event",
   TOURNAMENT_EVENT: "tournament-event",
+  PUBLISH_LIVE: "publish-live",
+  CLEANUP: "cleanup",
 });
 
 const DAY_SECONDS = 24 * 60 * 60;
@@ -27,9 +30,37 @@ const QUEUE_DEFAULTS = Object.freeze({
     removeOnComplete: { age: DAY_SECONDS, count: 1000 },
     removeOnFail: { age: 7 * DAY_SECONDS },
   },
+  [QUEUE.MAINTENANCE]: {
+    attempts: 2,
+    backoff: { type: "fixed", delay: 60000 },
+    removeOnComplete: { count: 30 },
+    removeOnFail: { count: 30 },
+  },
+});
+
+// Nightly cleanup at 03:30 India time (quiet hours)
+const CLEANUP_SCHEDULE = Object.freeze({
+  ID: "nightly-cleanup",
+  PATTERN: "30 3 * * *",
+  TIMEZONE: "Asia/Kolkata",
+});
+
+// How long finished data is kept (days)
+const RETENTION_DAYS = Object.freeze({
+  SESSIONS: 30,
+  OTPS: 7,
+  INVITES: 90,
+  NOTIFICATIONS: 90,
 });
 
 // Lower number = picked first (BullMQ priority)
 const EMAIL_PRIORITY = Object.freeze({ SECURITY: 1, NORMAL: 5 });
 
-module.exports = { QUEUE, JOB, QUEUE_DEFAULTS, EMAIL_PRIORITY };
+module.exports = {
+  QUEUE,
+  JOB,
+  QUEUE_DEFAULTS,
+  EMAIL_PRIORITY,
+  CLEANUP_SCHEDULE,
+  RETENTION_DAYS,
+};

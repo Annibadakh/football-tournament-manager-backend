@@ -29,7 +29,9 @@ football-tournament-manager-backend/
 │   ├── rateLimit.middleware.js# General API and login limiters
 │   └── error.middleware.js    # 404 + global error handler → standard envelope
 ├── controllers/<module>.controller.js
-├── services/<module>.service.js   # incl. notification, matchNotification, realtime (Socket.IO), email
+├── services/<module>.service.js   # incl. notification, matchNotification, realtime (Socket.IO), email,
+│                                  # cache (Redis/in-memory), cacheInvalidation (model hooks),
+│                                  # liveState (live cache + pushes), maintenance (nightly cleanup)
 ├── jobs/
 │   ├── queue.js               # addJob/registerHandler: BullMQ on Redis, in-process fallback without it
 │   └── handlers.js            # Loads the services that register job handlers

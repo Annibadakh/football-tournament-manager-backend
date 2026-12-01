@@ -48,6 +48,7 @@ const canScore = async (user, tournament) =>
 module.exports = {
   canScore,
   isAdmin,
+  isPubliclyVisible,
   canManageTournament,
   findManageableTournament,
   findViewableTournament,

@@ -70,7 +70,19 @@ const findInviteByUuid = (uuid, { transaction } = {}) =>
 const updateInvite = (invite, changes, { transaction } = {}) =>
   invite.update(changes, { transaction });
 
+// Cleanup: finished invites (accepted, declined, revoked, expired) or ones past expiry, before `before`
+const deleteFinishedInvites = (before) =>
+  Invite.destroy({
+    where: {
+      [Op.or]: [
+        { status: { [Op.ne]: INVITE_STATUS.PENDING }, updatedAt: { [Op.lt]: before } },
+        { expiresAt: { [Op.lt]: before } },
+      ],
+    },
+  });
+
 module.exports = {
+  deleteFinishedInvites,
   createInvite,
   findInviteByHash,
   findInviteByUuid,

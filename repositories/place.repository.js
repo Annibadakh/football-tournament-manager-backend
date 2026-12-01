@@ -1,4 +1,4 @@
-const { fn } = require("sequelize");
+const { fn, literal } = require("sequelize");
 const { Place } = require("../models");
 
 // MySQL SRID 4326 points are lat-long; values are validated numbers, passed as escaped literals
@@ -77,7 +77,23 @@ const upsertPlace = async (details) => {
   return findPlaceByGoogleId(details.googlePlaceId);
 };
 
+// Places whose name / area / city / district match a FULLTEXT boolean query
+const PLACE_SEARCH_LIMIT = 500;
+const findPlaceIdsByText = async (booleanQuery) =>
+  (
+    await Place.findAll({
+      where: literal(
+        "MATCH(`Place`.`name`, `Place`.`area`, `Place`.`city`, `Place`.`district`) AGAINST(? IN BOOLEAN MODE)",
+      ),
+      replacements: [booleanQuery],
+      attributes: ["id"],
+      limit: PLACE_SEARCH_LIMIT,
+      raw: true,
+    })
+  ).map((row) => row.id);
+
 module.exports = {
+  findPlaceIdsByText,
   boundingBoxSql,
   toPointFn,
   PLACE_ATTRIBUTES,

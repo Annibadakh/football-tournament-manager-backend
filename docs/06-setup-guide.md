@@ -72,10 +72,12 @@ Copy `.env.example` to `.env` in the backend root. The server checks every value
 | `JWT_ACCESS_EXPIRES_IN` / `REFRESH_TOKEN_TTL_DAYS` | `15m` / `30` | Session lengths |
 | `COOKIE_SAME_SITE` | `lax` | Use `none` in production when the frontend and API are on different domains (needs HTTPS) |
 | `S3_ENDPOINT` | empty | Only for local S3 emulators (MinIO). **Leave empty for AWS** |
-| `S3_SIGNED_URL_TTL_SECONDS` | `3600` | Lifetime of image links |
+| `S3_SIGNED_URL_TTL_SECONDS` | `43200` | Lifetime of image links (max 7 days). The same link is reused for half of it (6 h), so browsers cache images |
 | `CONVENIENCE_FEE_PERCENT` | `2.36` | Added to online entry-fee payments |
 | `RAZORPAY_API_URL` | empty | Development/test mock only. **Must be empty in production** (start-up fails otherwise) |
-| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX` | 15 min, 300, 20 | Per-IP limits |
+| `RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`, `AUTH_RATE_LIMIT_MAX` | 15 min, 300, 20 | Visitors per IP; login/OTP per IP. Counters are in Redis when `REDIS_URL` is set |
+| `RATE_LIMIT_USER_MAX` | `600` | Signed-in users, per user per window |
+| `LIVE_RATE_LIMIT_PER_MINUTE` | `120` | Live match polls, per IP per minute (their own budget) |
 | `RUN_WORKERS` | `true` | Queue workers run inside the API. Set `false` on the API servers when `npm run worker` runs them as a separate process (needs `REDIS_URL`) |
 
 ### Example: local development

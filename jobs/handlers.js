@@ -2,3 +2,5 @@
 require("../services/email.service");
 require("../services/notification.service");
 require("../services/matchNotification.service");
+require("../services/liveState.service");
+require("../services/maintenance.service");

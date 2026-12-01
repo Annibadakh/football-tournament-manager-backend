@@ -5,7 +5,9 @@ const app = require("./app");
 const { sequelize } = require("./models");
 const { initRealtime, closeRealtime } = require("./services/realtime.service");
 const { startWorkers, closeQueues } = require("./jobs/queue");
+const { closeSharedRedis } = require("./config/redis");
 require("./jobs/handlers");
+const { scheduleCleanup } = require("./services/maintenance.service");
 
 const SHUTDOWN_TIMEOUT_MS = 10000;
 
@@ -20,7 +22,10 @@ const startServer = async () => {
 
   const server = http.createServer(app);
   initRealtime(server);
-  if (config.runWorkers) startWorkers();
+  if (config.runWorkers) {
+    startWorkers();
+    scheduleCleanup();
+  }
   if (!config.redis.isConfigured) {
     logger.warn("REDIS_URL not set: jobs run in-process and delayed reminders are lost on restart");
   }
@@ -35,6 +40,7 @@ const startServer = async () => {
     server.close(async () => {
       await closeQueues();
       await closeRealtime();
+      await closeSharedRedis();
       await sequelize.close();
       process.exit(0);
     });

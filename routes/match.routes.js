@@ -1,4 +1,7 @@
 const express = require("express");
+const { publicCache } = require("../middlewares/cache.middleware");
+const { liveLimiter } = require("../middlewares/rateLimit.middleware");
+const { PUBLIC_CACHE_SECONDS } = require("../constants/cache.constants");
 const matchController = require("../controllers/match.controller");
 const {
   authenticate,
@@ -24,6 +27,8 @@ router.delete("/:matchId", ...signedIn, validate(match), matchController.deleteM
 // ---------- live ----------
 router.get(
   "/:matchId/live",
+  liveLimiter,
+  publicCache(PUBLIC_CACHE_SECONDS.LIVE),
   optionalAuthenticate,
   validate({ ...match, query: schemas.liveQuerySchema }),
   matchController.getLive,

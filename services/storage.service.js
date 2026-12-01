@@ -54,11 +54,46 @@ const getObjectMetadata = async (key) => {
 };
 
 // Bucket is private; every read goes through a short-lived signed URL
-const getReadUrl = (key) => {
+// ---------- image links ----------
+// Every image is signed for a fixed time window, so the same image keeps the same link for
+// hours and browsers can cache it (a new signature per response made every load a download).
+// A link signed at the start of a window stays valid for two windows, so a link handed out
+// near the end of a window still works for at least one full window.
+const READ_WINDOW_SECONDS = Math.max(60, Math.floor(config.storage.signedUrlTtlSeconds / 2));
+const READ_URL_CACHE_MAX = 5000;
+const readUrlCache = new Map();
+
+const windowStart = (now = Date.now()) =>
+  Math.floor(now / (READ_WINDOW_SECONDS * 1000)) * READ_WINDOW_SECONDS * 1000;
+
+const signReadUrl = (key, signedAt) =>
+  getSignedUrl(
+    s3,
+    new GetObjectCommand({
+      Bucket: config.storage.bucket,
+      Key: key,
+      // S3 sends this header back, so browsers keep the image for the rest of the window
+      ResponseCacheControl: `private, max-age=${READ_WINDOW_SECONDS}, immutable`,
+    }),
+    { expiresIn: READ_WINDOW_SECONDS * 2, signingDate: new Date(signedAt) },
+  );
+
+const getReadUrl = (key, { now = Date.now() } = {}) => {
   if (!key || !config.storage.isConfigured) return Promise.resolve(null);
-  return getSignedUrl(s3, new GetObjectCommand({ Bucket: config.storage.bucket, Key: key }), {
-    expiresIn: config.storage.signedUrlTtlSeconds,
-  });
+  const signedAt = windowStart(now);
+  const cacheKey = `${key}|${signedAt}`;
+  if (!readUrlCache.has(cacheKey)) {
+    if (readUrlCache.size >= READ_URL_CACHE_MAX)
+      readUrlCache.delete(readUrlCache.keys().next().value);
+    readUrlCache.set(
+      cacheKey,
+      signReadUrl(key, signedAt).catch((err) => {
+        readUrlCache.delete(cacheKey);
+        throw err;
+      }),
+    );
+  }
+  return readUrlCache.get(cacheKey);
 };
 
 // Old files are cleaned up best-effort; a failed delete must not fail the user's request
@@ -71,4 +106,10 @@ const deleteObjectQuietly = async (key) => {
   }
 };
 
-module.exports = { createUploadPost, getObjectMetadata, getReadUrl, deleteObjectQuietly };
+module.exports = {
+  createUploadPost,
+  getObjectMetadata,
+  getReadUrl,
+  deleteObjectQuietly,
+  READ_WINDOW_SECONDS,
+};

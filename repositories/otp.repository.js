@@ -19,7 +19,12 @@ const incrementOtpAttempts = (otp, { transaction } = {}) =>
 const markOtpConsumed = (otp, { transaction } = {}) =>
   otp.update({ consumedAt: new Date() }, { transaction });
 
+// Cleanup: codes created before `before` (all of them are used or expired by then)
+const deleteOtpsCreatedBefore = (before) =>
+  AuthOtp.destroy({ where: { createdAt: { [Op.lt]: before } } });
+
 module.exports = {
+  deleteOtpsCreatedBefore,
   findLatestOtp,
   createOtp,
   consumeOpenOtps,

@@ -14,6 +14,7 @@ const handlers = {};
 const queues = {};
 const workers = [];
 const timers = new Set();
+const intervals = new Set();
 // Longest delay a Node timer supports (~24.8 days)
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -63,12 +64,39 @@ const addJob = async (queueName, jobName, data, options = {}) => {
   }
 };
 
+/**
+ * A job that runs on a schedule. With Redis it's a BullMQ job scheduler (one run per schedule
+ * even with several servers); without Redis this process runs it once a day, starting an hour
+ * after start-up.
+ */
+const scheduleDaily = async (queueName, jobName, { id, pattern, timezone }) => {
+  if (!config.redis.isConfigured) {
+    const run = () => runInProcess(queueName, jobName, {});
+    const first = setTimeout(run, 60 * 60 * 1000);
+    const daily = setInterval(run, 24 * 60 * 60 * 1000);
+    first.unref?.();
+    daily.unref?.();
+    timers.add(first);
+    intervals.add(daily);
+    return;
+  }
+  try {
+    await getQueue(queueName).upsertJobScheduler(
+      id,
+      { pattern, tz: timezone },
+      { name: jobName, data: {} },
+    );
+  } catch (err) {
+    logger.error({ err, id }, "Could not schedule job");
+  }
+};
+
 const startWorkers = () => {
   if (!config.redis.isConfigured || workers.length) return;
   Object.values(QUEUE).forEach((queueName) => {
     const worker = new Worker(queueName, (job) => runHandler(queueName, job.name, job.data), {
       connection: createRedisConnection(`worker-${queueName}`),
-      concurrency: queueName === QUEUE.EMAIL ? 5 : 10,
+      concurrency: { [QUEUE.EMAIL]: 5, [QUEUE.MAINTENANCE]: 1 }[queueName] ?? 10,
     });
     worker.on("failed", (job, err) =>
       logger.warn(
@@ -84,9 +112,18 @@ const startWorkers = () => {
 const closeQueues = async () => {
   timers.forEach(clearTimeout);
   timers.clear();
+  intervals.forEach(clearInterval);
+  intervals.clear();
   await Promise.all(workers.map((worker) => worker.close()));
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   workers.length = 0;
 };
 
-module.exports = { registerHandler, addJob, startWorkers, closeQueues, runHandler };
+module.exports = {
+  registerHandler,
+  addJob,
+  scheduleDaily,
+  startWorkers,
+  closeQueues,
+  runHandler,
+};

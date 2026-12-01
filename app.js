@@ -8,9 +8,13 @@ const pinoHttp = require("pino-http");
 const config = require("./config/env");
 const logger = require("./config/logger");
 const routes = require("./routes");
+const { registerCacheInvalidation } = require("./services/cacheInvalidation.service");
 const { apiLimiter } = require("./middlewares/rateLimit.middleware");
 const { notFoundHandler, errorHandler } = require("./middlewares/error.middleware");
 const { REQUEST_BODY_LIMIT, API_PREFIX } = require("./constants/common.constants");
+
+// Clears tournament and live caches whenever their data changes
+registerCacheInvalidation();
 
 const app = express();
 

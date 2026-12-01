@@ -1,9 +1,11 @@
 const config = require("../config/env");
 const googlePlaces = require("./googlePlaces.service");
+const cache = require("./cache.service");
 const placeRepository = require("../repositories/place.repository");
 const ApiError = require("../utils/ApiError");
 const { searchSamplePlaces, getSamplePlaceDetails } = require("../utils/samplePlaces");
 const { PLACE_SEARCH_TYPE } = require("../constants/place.constants");
+const { CACHE_TTL } = require("../constants/cache.constants");
 
 // Without a key (local development) a built-in sample of Maharashtra places is used
 const useSamplePlaces = () => !config.googleMapsApiKey && !config.isProduction;
@@ -23,10 +25,16 @@ const presentPlace = (place) =>
     longitude: Number(place.longitude),
   };
 
+// Same words → same suggestions for a day, so repeated searches ("Kopargaon") don't cost API calls
+const autocompleteKey = (query, citiesOnly) =>
+  `places:${citiesOnly ? "city" : "any"}:${query.trim().toLowerCase().replace(/\s+/g, " ")}`;
+
 const searchPlaces = ({ query, type, sessionToken }) => {
   const citiesOnly = type === PLACE_SEARCH_TYPE.CITY;
   if (useSamplePlaces()) return searchSamplePlaces(query, { citiesOnly });
-  return googlePlaces.autocomplete(query, { citiesOnly, sessionToken });
+  return cache.remember(autocompleteKey(query, citiesOnly), CACHE_TTL.PLACES_AUTOCOMPLETE, () =>
+    googlePlaces.autocomplete(query, { citiesOnly, sessionToken }),
+  );
 };
 
 // Details always come from Google server-side; coordinates sent by clients are never trusted

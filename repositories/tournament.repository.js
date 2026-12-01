@@ -9,7 +9,13 @@ const {
   TournamentGround,
   User,
 } = require("../models");
-const { PLACE_ATTRIBUTES, boundingBoxSql, toPointFn } = require("./place.repository");
+const {
+  PLACE_ATTRIBUTES,
+  boundingBoxSql,
+  findPlaceIdsByText,
+  toPointFn,
+} = require("./place.repository");
+const { toFulltextQuery } = require("../utils/search");
 
 const CATEGORY_ATTRIBUTES = ["id", "code", "name"];
 
@@ -40,17 +46,30 @@ const updateTournament = (tournament, changes, { transaction } = {}) =>
 const isSlugTaken = async (slug) =>
   (await Tournament.count({ where: { slug }, paranoid: false })) > 0;
 
-// Name, venue, area, city or district match the search text
-const buildSearchCondition = (search) => {
-  const term = `%${escapeLike(search)}%`;
+const SEARCH_ID_LIMIT = 2000;
+
+/**
+ * Name, venue, area, city or district match the search words. Uses the FULLTEXT indexes on
+ * tournaments.name and places (no table scan); text too short for them falls back to a
+ * name-prefix match, which can use the leading characters only.
+ */
+const buildSearchCondition = async (search) => {
+  const query = toFulltextQuery(search);
+  if (!query) return { name: { [Op.like]: `${escapeLike(search.trim())}%` } };
+  const [byName, placeIds] = await Promise.all([
+    Tournament.findAll({
+      where: literal("MATCH(`Tournament`.`name`) AGAINST(? IN BOOLEAN MODE)"),
+      replacements: [query],
+      attributes: ["id"],
+      limit: SEARCH_ID_LIMIT,
+      raw: true,
+    }),
+    findPlaceIdsByText(query),
+  ]);
   return {
     [Op.or]: [
-      { name: { [Op.like]: term } },
-      { "$venue.name$": { [Op.like]: term } },
-      { "$venue.area$": { [Op.like]: term } },
-      { "$city.city$": { [Op.like]: term } },
-      { "$city.name$": { [Op.like]: term } },
-      { "$city.district$": { [Op.like]: term } },
+      { id: byName.map((row) => row.id) },
+      ...(placeIds.length ? [{ venuePlaceId: placeIds }, { cityPlaceId: placeIds }] : []),
     ],
   };
 };
@@ -61,7 +80,7 @@ const buildSearchCondition = (search) => {
  */
 const findTournamentsPage = async ({ filters, search, near, limit, offset, order }) => {
   const conditions = [filters];
-  if (search) conditions.push(buildSearchCondition(search));
+  if (search) conditions.push(await buildSearchCondition(search));
 
   const attributes = { include: [] };
   if (near) {
@@ -79,17 +98,27 @@ const findTournamentsPage = async ({ filters, search, near, limit, offset, order
     );
     conditions.push(sqlWhere(distance, { [Op.lte]: near.radiusMeters }));
   }
+  const where = { [Op.and]: conditions };
 
-  return Tournament.findAndCountAll({
-    where: { [Op.and]: conditions },
-    attributes,
-    include: DETAIL_INCLUDES,
-    limit,
-    offset,
-    order: near && !order ? [[col("distanceMeters"), "ASC"]] : order,
-    subQuery: false,
-    distinct: true,
-  });
+  // The count only joins what the filters need (the venue for "near me"), not the 6 includes
+  const [count, rows] = await Promise.all([
+    Tournament.count({
+      where,
+      include: near ? [{ model: Place, as: "venue", attributes: [], required: true }] : [],
+      distinct: true,
+      col: "id",
+    }),
+    Tournament.findAll({
+      where,
+      attributes,
+      include: DETAIL_INCLUDES,
+      limit,
+      offset,
+      order: near && !order ? [[col("distanceMeters"), "ASC"]] : order,
+      subQuery: false,
+    }),
+  ]);
+  return { rows, count };
 };
 
 const findGrounds = (tournamentId, { transaction } = {}) =>

@@ -48,15 +48,9 @@ const NOTIFICATION_RULES = Object.freeze({
   KEEP_DAYS: 90,
 });
 
-// Socket.IO
-const SOCKET_EVENT = Object.freeze({ NOTIFICATION: "notification" });
-const userRoom = (userUuid) => `user:${userUuid}`;
-
 module.exports = {
   NOTIFICATION_TYPE,
   EMAIL_GROUP,
   EMAIL_GROUP_BY_TYPE,
   NOTIFICATION_RULES,
-  SOCKET_EVENT,
-  userRoom,
 };

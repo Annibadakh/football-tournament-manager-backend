@@ -50,7 +50,8 @@ const envSchema = z.object({
   AWS_S3_BUCKET: z.string().optional(),
   // Only for local emulators (MinIO/moto); leave empty for real AWS
   S3_ENDPOINT: z.url().optional(),
-  S3_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  // Image links: reused for half of this, valid for all of it (12 h → same link for 6 h)
+  S3_SIGNED_URL_TTL_SECONDS: z.coerce.number().int().positive().max(604800).default(43200),
 
   GOOGLE_MAPS_API_KEY: z.string().optional(),
 
@@ -75,7 +76,12 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(15 * 60 * 1000),
+  // Visitors, per IP
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
+  // Signed-in users, per user (CGNAT puts many phones behind one IP)
+  RATE_LIMIT_USER_MAX: z.coerce.number().int().positive().default(600),
+  // Live match polls, per IP per minute (their own budget)
+  LIVE_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(120),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
 });
 
@@ -177,6 +183,8 @@ const config = Object.freeze({
   rateLimit: Object.freeze({
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     max: env.RATE_LIMIT_MAX,
+    userMax: env.RATE_LIMIT_USER_MAX,
+    livePerMinute: env.LIVE_RATE_LIMIT_PER_MINUTE,
     authMax: env.AUTH_RATE_LIMIT_MAX,
   }),
 });

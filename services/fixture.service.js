@@ -21,8 +21,10 @@ const {
   resolveEligibleTeams,
 } = require("./fixtureCommon.service");
 const { scheduleMatches } = require("./matchSchedule.service");
+const cache = require("./cache.service");
 const { TOURNAMENT_EVENT, tournamentEvent } = require("./matchNotification.service");
 const ApiError = require("../utils/ApiError");
+const { CACHE_TTL } = require("../constants/cache.constants");
 const fx = require("../utils/fixtures");
 const { TOURNAMENT_FORMAT } = require("../constants/tournament.constants");
 const {
@@ -356,8 +358,18 @@ const deleteFixtures = async (actor, tournamentId) => {
 
 // ---------- scheduling ----------
 
+// Match lists are cached per tournament and filter set (cleared on any change)
 const listMatches = async (viewer, tournamentId, filters) => {
   const tournament = await findViewableTournament(viewer, tournamentId);
+  return cache.rememberForTournament(
+    tournament.id,
+    `matches:${JSON.stringify(filters ?? {})}`,
+    CACHE_TTL.TOURNAMENT_READS,
+    () => findMatchList(tournament, filters ?? {}),
+  );
+};
+
+const findMatchList = async (tournament, filters) => {
   const resolved = { ...filters };
   if (filters.teamId) {
     const team = await teamRepository.findTeamByUuid(filters.teamId);
@@ -381,6 +393,12 @@ const listMatches = async (viewer, tournamentId, filters) => {
 // Knockout rounds in order, for the bracket view
 const getBracket = async (viewer, tournamentId) => {
   const tournament = await findViewableTournament(viewer, tournamentId);
+  return cache.rememberForTournament(tournament.id, "bracket", CACHE_TTL.TOURNAMENT_READS, () =>
+    buildBracket(tournament),
+  );
+};
+
+const buildBracket = async (tournament) => {
   const matches = await matchRepository.findMatches(tournament.id, {
     stage: MATCH_STAGE.KNOCKOUT,
   });
