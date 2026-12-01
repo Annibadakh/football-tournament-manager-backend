@@ -2,6 +2,7 @@
 const { Op, QueryTypes, col, fn, literal, where: sqlWhere } = require("sequelize");
 const { Award, GameFormat, Place, Team, Tournament, sequelize } = require("../models");
 const { PLACE_ATTRIBUTES, boundingBoxSql, toPointFn } = require("./place.repository");
+const { escapeLike } = require("../utils/sql");
 const { AWARD_TYPE } = require("../constants/award.constants");
 const { MATCH_EVENT_TYPE, MATCH_STATUS } = require("../constants/match.constants");
 const { ACCOUNT_STATUS } = require("../constants/user.constants");
@@ -155,6 +156,22 @@ const findTopPlayers = ({ since, near, weights, limit }) => {
   );
 };
 
+// Cities that have public tournaments (the home page's city chooser; no Google calls)
+const findTournamentCities = ({ statuses, search, limit }) =>
+  sequelize.query(
+    `SELECT p.uuid AS id, COALESCE(p.city, p.name) AS name, p.district, p.state, COUNT(*) AS tournaments
+       FROM tournaments t JOIN places p ON p.id = t.city_place_id
+      WHERE t.status IN (:statuses) AND t.deleted_at IS NULL
+        ${search ? "AND (p.city LIKE :search OR p.name LIKE :search OR p.district LIKE :search)" : ""}
+      GROUP BY p.id
+      ORDER BY tournaments DESC, name ASC
+      LIMIT :limit`,
+    {
+      type: QueryTypes.SELECT,
+      replacements: { statuses, search: search ? `${escapeLike(search)}%` : null, limit },
+    },
+  );
+
 const findPlacesByIds = (ids) =>
   ids.length
     ? Place.findAll({ where: { id: ids }, attributes: ["id", "uuid", "name", "city"] })
@@ -166,4 +183,5 @@ module.exports = {
   findNearestPlace,
   findTopPlayers,
   findPlacesByIds,
+  findTournamentCities,
 };

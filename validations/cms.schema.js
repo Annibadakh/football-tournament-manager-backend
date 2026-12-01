@@ -50,6 +50,8 @@ const impressionsSchema = z.object({
   ids: z.array(z.uuid()).min(1).max(CMS_RULES.MAX_IMPRESSION_IDS),
 });
 
+const citiesQuerySchema = z.object({ search: z.string().trim().max(60).optional() });
+
 const homeQuerySchema = z
   .object({
     placeId: z.uuid().optional(),
@@ -68,4 +70,5 @@ module.exports = {
   itemParamSchema,
   impressionsSchema,
   homeQuerySchema,
+  citiesQuerySchema,
 };

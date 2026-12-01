@@ -5,7 +5,11 @@ process.env.REDIS_URL ??= "redis://127.0.0.1:6379";
 const backend = createRequire(new URL("../../package.json", import.meta.url));
 const { Award, Team, Tournament, sequelize } = backend("./models");
 const { flushCounts } = backend("./services/cmsStats.service");
-const { closeSharedRedis } = backend("./config/redis");
+const { closeSharedRedis, getSharedRedis } = backend("./config/redis");
+
+// The home page is cached for 60 s by design; start this run from a clean cache
+const staleHome = await getSharedRedis().keys("cache:home:*");
+if (staleHome.length) await getSharedRedis().del(...staleHome);
 
 const API = process.env.API_URL ?? "http://localhost:5055/api/v1";
 const results = [];
@@ -199,6 +203,21 @@ check(
   "visitors get a short shared cache",
   r.headers.get("cache-control")?.startsWith("public, max-age=30"),
   r.headers.get("cache-control"),
+);
+
+r = await call("GET", "/home/cities?search=mum");
+check(
+  "city chooser lists cities with public tournaments (no login)",
+  r.status === 200 &&
+    r.body.data[0]?.name === "Mumbai" &&
+    r.body.data[0].tournaments >= 1 &&
+    r.body.data[0].id === mumbai.id,
+  j(r.body),
+);
+r = await call("GET", "/home/cities");
+check(
+  "city chooser without a search: busiest first",
+  r.body.data.every((c, i) => i === 0 || r.body.data[i - 1].tournaments >= c.tournaments),
 );
 
 // ---------- CMS: permissions and validation ----------

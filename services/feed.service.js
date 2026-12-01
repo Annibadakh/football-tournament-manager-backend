@@ -6,7 +6,7 @@ const cmsService = require("./cms.service");
 const storageService = require("./storage.service");
 const ApiError = require("../utils/ApiError");
 const { todayInAppTimezone } = require("../utils/date");
-const { TOURNAMENT_STATUS } = require("../constants/tournament.constants");
+const { PUBLIC_STATUSES, TOURNAMENT_STATUS } = require("../constants/tournament.constants");
 const { FEED_RULES, FEED_SCOPE, PLAYER_SCORE } = require("../constants/feed.constants");
 const { HOME_CONTENT_VERSION_KEY } = require("../constants/cache.constants");
 
@@ -223,4 +223,19 @@ const getHome = async (query) => {
   );
 };
 
-module.exports = { getHome, buildHome, resolveLocation, locationKey };
+const CITY_LIST_SIZE = 20;
+const CITY_LIST_CACHE_SECONDS = 600;
+
+// The city chooser: cities with public tournaments, most tournaments first
+const listCities = ({ search }) =>
+  cache.remember(`home:cities:${(search ?? "").toLowerCase()}`, CITY_LIST_CACHE_SECONDS, async () =>
+    (
+      await feedRepository.findTournamentCities({
+        statuses: PUBLIC_STATUSES,
+        search: search?.trim() || null,
+        limit: CITY_LIST_SIZE,
+      })
+    ).map((row) => ({ ...row, tournaments: Number(row.tournaments) })),
+  );
+
+module.exports = { getHome, buildHome, resolveLocation, locationKey, listCities };

@@ -6,6 +6,9 @@ const { HTTP_STATUS } = require("../constants/common.constants");
 const getHome = async (req, res) =>
   sendSuccess(res, { data: await feedService.getHome(req.validated.query) });
 
+const listCities = async (req, res) =>
+  sendSuccess(res, { data: await feedService.listCities(req.validated.query) });
+
 const recordImpressions = async (req, res) => {
   await cmsService.recordImpressions(req.validated.body.ids);
   return res.status(HTTP_STATUS.NO_CONTENT).end();
@@ -46,6 +49,7 @@ const getItemStats = async (req, res) =>
 
 module.exports = {
   getHome,
+  listCities,
   recordImpressions,
   recordClick,
   listItems,
