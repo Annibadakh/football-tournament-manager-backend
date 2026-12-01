@@ -1,6 +1,7 @@
 const { Queue, Worker } = require("bullmq");
 const config = require("../config/env");
 const logger = require("../config/logger");
+const { reportError } = require("../config/sentry");
 const { createRedisConnection } = require("../config/redis");
 const { QUEUE, QUEUE_DEFAULTS } = require("../constants/job.constants");
 
@@ -48,6 +49,7 @@ const runInProcess = (queueName, jobName, data, delay = 0) => {
       await runHandler(queueName, jobName, data);
     } catch (err) {
       logger.error({ err, queueName, jobName }, "Job failed");
+      reportError(err, { job: { queue: queueName, name: jobName } });
     }
   }, delay);
   timer.unref?.();
@@ -98,12 +100,15 @@ const startWorkers = () => {
       connection: createRedisConnection(`worker-${queueName}`),
       concurrency: { [QUEUE.EMAIL]: 5, [QUEUE.MAINTENANCE]: 1 }[queueName] ?? 10,
     });
-    worker.on("failed", (job, err) =>
+    worker.on("failed", (job, err) => {
       logger.warn(
         { err, queueName, jobName: job?.name, attempt: job?.attemptsMade },
         "Job attempt failed",
-      ),
-    );
+      );
+      // Report once, when the last retry has failed
+      if (job && job.attemptsMade >= (job.opts.attempts ?? 1))
+        reportError(err, { job: { queue: queueName, name: job.name } });
+    });
     workers.push(worker);
   });
   logger.info("Queue workers started");

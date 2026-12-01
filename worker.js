@@ -1,3 +1,4 @@
+require("./instrument");
 // Runs the queue workers on their own (`npm run worker`), for when the API servers set RUN_WORKERS=false
 const config = require("./config/env");
 const logger = require("./config/logger");

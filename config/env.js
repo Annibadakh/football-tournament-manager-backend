@@ -71,6 +71,13 @@ const envSchema = z.object({
   // Run the queue workers inside the API process; set false when `npm run worker` runs them separately
   RUN_WORKERS: booleanFlag(true),
 
+  // Error monitoring (Sentry). Empty = off
+  SENTRY_DSN: z.url().optional(),
+  SENTRY_ENVIRONMENT: z.string().optional(),
+  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
+  // Release name for error reports, e.g. the git commit (set by deploy.sh)
+  APP_VERSION: z.string().optional(),
+
   RATE_LIMIT_WINDOW_MS: z.coerce
     .number()
     .int()
@@ -180,6 +187,12 @@ const config = Object.freeze({
   }),
   redis: Object.freeze({ url: env.REDIS_URL, isConfigured: Boolean(env.REDIS_URL) }),
   runWorkers: env.RUN_WORKERS,
+  sentry: Object.freeze({
+    dsn: env.SENTRY_DSN,
+    environment: env.SENTRY_ENVIRONMENT ?? env.NODE_ENV,
+    release: env.APP_VERSION,
+    tracesSampleRate: env.SENTRY_TRACES_SAMPLE_RATE,
+  }),
   rateLimit: Object.freeze({
     windowMs: env.RATE_LIMIT_WINDOW_MS,
     max: env.RATE_LIMIT_MAX,

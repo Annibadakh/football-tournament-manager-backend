@@ -1,6 +1,7 @@
 const { ValidationError, UniqueConstraintError, ForeignKeyConstraintError } = require("sequelize");
 const ApiError = require("../utils/ApiError");
 const { buildErrorBody } = require("../utils/apiResponse");
+const { reportError } = require("../config/sentry");
 const { ERROR_CODES, HTTP_STATUS } = require("../constants/common.constants");
 
 const notFoundHandler = (req, res, next) => {
@@ -41,6 +42,11 @@ const errorHandler = (err, req, res, next) => {
 
   // Unknown errors are logged with the request id; clients never see internals
   req.log?.error({ err }, "Unhandled error");
+  reportError(err, {
+    userId: req.user?.uuid,
+    requestId: req.id,
+    route: `${req.method} ${req.baseUrl}${req.route?.path ?? ""}`,
+  });
   return res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json(
     buildErrorBody({
       message: "Something went wrong. Please try again later.",

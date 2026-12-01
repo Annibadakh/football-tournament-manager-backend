@@ -1,3 +1,4 @@
+require("./instrument");
 const http = require("http");
 const config = require("./config/env");
 const logger = require("./config/logger");
