@@ -1,6 +1,6 @@
 # Phase 8: Notifications, scale & launch readiness (module plan)
 
-Status: **8A in progress** (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
+Status: **8A done**, 8B next (decisions confirmed 2026-12-01). Part of `plans/implementation-plan.md`.
 Goal: in-app and email notifications on a background job queue, Redis caching for the heavy and frequent requests (items left from `plans/review-2026-11-30.md`), then everything needed to launch: PWA, error monitoring, CI and deployment.
 
 ## Decisions (confirmed 2026-12-01)
@@ -97,3 +97,8 @@ Unit: event → recipient rules, preferences, queue fallback without Redis. E2E:
 | Deployment | Staging and production. The host is decided at the start of 8C |
 | Docs | Deployment guide and runbook (backups, restoring, rotating keys) |
 
+
+## 8A outcome
+- **Backend**: `jobs/queue.js` (BullMQ on Redis; without `REDIS_URL` jobs run in-process), all emails on a retried queue (OTP first), `notifications` table + API, `/me/notification-settings`, Socket.IO with the Redis adapter, `npm run worker`. Events wired in team, squad, staff, payment, fixture, schedule, live, card notice, award and tournament services; schedule/result/tournament events are resolved in the worker (`matchNotification.service`). Kick-off reminder job 60 min before, ignored if the time changed or the match isn't scheduled any more.
+- **Frontend**: bell + live toasts, notifications page with email switches (see the frontend `docs/plans/phase-8a-notifications.md`).
+- **Tests**: 119 backend unit tests (15 new), 80 frontend (12 new); new API suite 65/65 with Redis and 65/65 without it; the earlier 8 API suites (422 checks) still pass with the queue on; browser checks on desktop and phone (dark).
