@@ -1,6 +1,6 @@
 # Demo & test seed data (plan)
 
-Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–4 done.
+Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–5 done.
 Goal: one command fills a **non-production** database with realistic Indian football data that shows **every state, mode and edge case** of Maidaan, for manual testing and demos. It's built and checked **step by step**, one module at a time.
 
 ## How it works (proposed)
@@ -25,7 +25,7 @@ Goal: one command fills a **non-production** database with realistic Indian foot
 | Star players | High goals/assists/POTM for profiles and "top performers" |
 
 ## Places
-- **Pune cluster** (Pune, Pimpri-Chinchwad, Lonavala, ~40 km): "near me" within 50 km has lots to show.
+- **Pune cluster** (Pune, Pimpri-Chinchwad 14 km, Talegaon 31 km): "near me" within 50 km has lots to show; Lonavala (54 km) is just outside it.
 - **Same state, other districts**: Mumbai, Nagpur, Kolhapur (Maharashtra).
 - **Other states** for all-India and targeting: Bengaluru (KA), Kolkata (WB), Panaji/Margao (Goa), Kochi & Malappuram (KL), Delhi, Hyderabad (TG), Shillong (ML), Aizawl (MZ).
 - City places + venue places (grounds/turfs) per city.
@@ -88,7 +88,7 @@ Online paid (Razorpay ids + receipt, 2.36% convenience fee), online started but 
 2. Tournaments (all rows above) + grounds + rule books + staff: **done** (21 tournaments, 27 grounds, 22 staff with their invites; pending invites use known `demo-invite-NNNN-maidaan` tokens so they open from the login sheet)
 3. Teams, squads, invites: **done** (120 teams in all 6 statuses, 969 squad members in all 5 member statuses; team-join, staff and account-setup invites in every status; plans in `scripts/demo/data/teams.js`)
 4. Payments: **done** (104 payments: 60 online paid, 36 offline across all 4 modes, 3 started and 2 failed online, 3 refund due; receipts download as PDF)
-5. Fixtures + finished results + standings
+5. Fixtures + finished results + standings: **done** (139 matches from the app's own fixture generator across 12 tournaments: 96 completed, 2 walkovers, 1 forfeit, 4 cancelled, 36 scheduled; 4 won in extra time, 7 on penalties, 1 tie; 501 goals, 21 own goals, 142 yellows, 11 reds, 32 card notices; one result reopened by an admin and corrected. Every result is played through the live-scoring service, then moved back to its kick-off time. Fewer than the ~300 matches first estimated, because every tournament's team count is fixed and the fixtures follow from it)
 6. Live matches, events, logs, card notices
 7. Streams
 8. Awards
@@ -100,6 +100,6 @@ Online paid (Razorpay ids + receipt, 2.36% convenience fee), online started but 
 | Topic | Decision |
 |---|---|
 | Method | **Sequelize models + the app's own logic** (fixtures, standings, automatic awards) |
-| Volume | **Medium**: ~20 tournaments, ~320 users (pools sized so every age/gender category can fill its squads), ~120 teams, ~300 matches |
+| Volume | **Medium**: ~20 tournaments, ~320 users (pools sized so every age/gender category can fill its squads), ~120 teams, ~140 matches |
 | Re-run | **Wipe and rebuild**: `--reset` empties the dev DB, runs `db:sync` + `db:data`, then seeds |
 | Location | **Committed** in the backend repo on `version-2` (`scripts/demo/`, `npm run db:seed:demo`) |

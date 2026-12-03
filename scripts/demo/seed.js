@@ -8,6 +8,12 @@
  * Steps share one in-memory context (ctx), so a seed always starts from an empty database.
  * Dates are relative to the moment it runs: re-run to make "live" and "upcoming" current again.
  */
+// Seeding must never email anyone (the demo addresses aren't real) or run background jobs:
+// switch off SMTP before the config loads, and replace the job queue before any service loads
+process.env.SMTP_HOST = "";
+process.env.REDIS_URL = "";
+require("../../jobs/queue").addJob = async () => {};
+
 const { assertSafeTarget } = require("./lib/guard");
 const { createRandom } = require("./lib/random");
 const time = require("./lib/time");
@@ -18,6 +24,7 @@ const STEPS = [
   require("./steps/03-tournaments"),
   require("./steps/04-teams"),
   require("./steps/05-payments"),
+  require("./steps/06-matches"),
 ];
 
 const argValue = (flag) => {
@@ -40,7 +47,10 @@ const run = async () => {
   await require("./lib/reset").resetDatabase();
   const models = require("../../models");
 
-  const ctx = { models, sequelize: models.sequelize, random: createRandom(), time };
+  const random = createRandom();
+  // The app's fixture helpers shuffle with Math.random: seed it too so runs repeat
+  Math.random = random.next;
+  const ctx = { models, sequelize: models.sequelize, random, time };
   try {
     for (const step of STEPS) {
       const started = Date.now();
