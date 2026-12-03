@@ -12,7 +12,11 @@ const { assertSafeTarget } = require("./lib/guard");
 const { createRandom } = require("./lib/random");
 const time = require("./lib/time");
 
-const STEPS = [require("./steps/01-places"), require("./steps/02-accounts")];
+const STEPS = [
+  require("./steps/01-places"),
+  require("./steps/02-accounts"),
+  require("./steps/03-tournaments"),
+];
 
 const argValue = (flag) => {
   const index = process.argv.indexOf(flag);

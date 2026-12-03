@@ -21,7 +21,7 @@ const POOLS = [
   { key: "youth", count: 40, gender: GENDER.MALE, ages: [15, 18] },
   { key: "kids", count: 40, gender: GENDER.MALE, ages: [11, 13] },
   { key: "women", count: 50, gender: GENDER.FEMALE, ages: [16, 38] },
-  { key: "veterans", count: 28, gender: GENDER.MALE, ages: [35, 52] },
+  { key: "veterans", count: 45, gender: GENDER.MALE, ages: [35, 52] },
   { key: "other", count: 3, gender: GENDER.OTHER, ages: [20, 30] },
 ];
 

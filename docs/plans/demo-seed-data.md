@@ -1,6 +1,6 @@
 # Demo & test seed data (plan)
 
-Status: **In progress**. Decisions confirmed 2026-12-03. Step 1 done (places + accounts).
+Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–2 done.
 Goal: one command fills a **non-production** database with realistic Indian football data that shows **every state, mode and edge case** of Maidaan, for manual testing and demos. It's built and checked **step by step**, one module at a time.
 
 ## How it works (proposed)
@@ -31,26 +31,32 @@ Goal: one command fills a **non-production** database with realistic Indian foot
 - City places + venue places (grounds/turfs) per city.
 
 ## Tournaments (the coverage matrix)
-| # | Status | Format | Game / age / gender | What it shows |
-|---|---|---|---|---|
-| 1 | Draft | — | partly filled | Admin-created basics only; can't open registration yet |
-| 2 | Draft | League | 5-a-side, Open, Men | Complete, ready to open |
-| 3 | Registration open | Group + knockout | 7-a-side, Open, Mixed | Paid entry; deadline in 6 days; teams in **every team status**; 1 slot left |
-| 4 | Registration open | Knockout | 11-a-side, U17, Men | **Free entry**; **full** (max teams reached) |
-| 5 | Registration open | League | 6-a-side, Women | **Deadline passed**, starts in 3 days ("registration closed") |
-| 6 | Ongoing | League | 5-a-side, Women | Mid-season: completed, **live**, scheduled, cancelled, walkover, forfeit; custom points (2/1/0) |
-| 7 | Ongoing | Knockout | 11-a-side, U19, Men | QF done, SF **live in extra time**, 3rd-place match, "Winner of SF1" placeholders, penalties & tie results |
-| 8 | Ongoing | Group + knockout | 7-a-side, Mixed | **Streaming on**: tournament + match streams (scheduled / live / ended, one not embeddable); groups done, knockouts pending |
-| 9 | Ongoing | Group league | 9-a-side, Veterans | Group-only standings; card notices (red + 2 yellows), handled and open |
-| 10 | Ongoing (today) | League | 8-a-side, U14, Boys | **Matches live right now in every period**: 1st half, half-time, 2nd half, full time, extra time; several grounds at once |
-| 11 | Completed (12 days ago) | Knockout | 11-a-side, Open, Men | Full **awards** (champion, runner-up, 3rd, golden boot, assists, POTM, custom); in "recently completed" |
-| 12 | Completed (60 days ago) | League | 7-a-side, Women | Old: out of the 30-day feed, still on profiles |
-| 13 | Completed | Group + knockout | 5-a-side, U21 | Group winners awards, 2-leg ties |
-| 14 | Cancelled (was open) | League | 6-a-side | Paid teams → **refund due** payments; "tournament cancelled" notices |
-| 15 | Cancelled (was ongoing) | Knockout | 7-a-side | Some matches played before cancelling |
-| 16–20 | mixed | mixed | mixed | Spread across other states for the all-India feed, search and pagination |
+Source of truth: `scripts/demo/data/tournaments.js`.
+| # | Tournament (city) | Status | Format | Game / age / gender | What it shows |
+|---|---|---|---|---|---|
+| 1 | Kothrud Monsoon Cup (pune) | Draft | — | — | draft with only the admin's basics: can't open registration yet |
+| 2 | Baner Weekend 5s (pune) | Draft | League | 5-a-side, OPEN, MEN | draft with every detail filled: ready to open registration |
+| 3 | Pune Mixed 7s Championship (pune) | Registration open | Group + knockout | 7-a-side, OPEN, MIXED | registration open, paid; teams in every status; 1 slot left |
+| 4 | Talegaon U19 Knockout Cup (talegaon) | Registration open | Knockout | 7-a-side, U19, MEN | free entry and full (all 8 slots taken) |
+| 5 | PCMC Women's 6s League (pcmc) | Registration open | League | 6-a-side, OPEN, WOMEN | registration deadline passed, starts in 3 days |
+| 6 | Pune Women's Super League (pune) | Ongoing | League | 5-a-side, OPEN, WOMEN | mid-season league: live, finished, cancelled, walkover, forfeit; points 2/1/0 |
+| 7 | Maharashtra Open Knockout (pune) | Ongoing | Knockout | 11-a-side, OPEN, MEN | 11-a-side knockout: semi-final live in extra time; scorers and media both full (2 each) |
+| 8 | Bengaluru 7s Premier (bengaluru) | Ongoing | Group + knockout | 7-a-side, OPEN, MIXED | live streaming on: tournament and match streams |
+| 9 | Kolkata Veterans Cup (kolkata) | Ongoing | Group league | 6-a-side, VETERANS, MEN | group league only; card notices (red card, 3 yellows) |
+| 10 | Pimpri Turf Masters (pcmc) | Ongoing | League | 5-a-side, OPEN, MEN | matches live right now in every period on 4 grounds; the scorer also plays here |
+| 11 | Deccan Champions Cup (pune) | Completed | Knockout | 11-a-side, OPEN, MEN | completed 12 days ago: every award, stream replays, in 'recently completed' |
+| 12 | Mumbai Women's 7s League (mumbai) | Completed | League | 7-a-side, OPEN, WOMEN | completed 60 days ago: outside the 30-day feed, still on profiles |
+| 13 | Nagpur U21 Futsal Cup (nagpur) | Completed | Group + knockout | 5-a-side, U21, MEN | completed group + knockout with group-winner awards |
+| 14 | Lonavala Hills 6s (lonavala) | Cancelled | League | 6-a-side, OPEN, MEN | cancelled during registration: paid teams have refunds due |
+| 15 | Kolhapur Knockout Trophy (kolhapur) | Cancelled | Knockout | 7-a-side, OPEN, MEN | cancelled after the first round had been played |
+| 16 | Goa Junior League U14 (panaji) | Registration open | League | 5-a-side, U14, MEN | kids' league open for registration in Goa |
+| 17 | Malappuram Sevens Festival (malappuram) | Ongoing | Knockout | 7-a-side, OPEN, MEN | ongoing far from Pune (all-India feed) |
+| 18 | Salt Lake Corporate League (kolkata) | Completed | League | 6-a-side, OPEN, MIXED | completed 20 days ago in another state |
+| 19 | Shillong Hills Cup (shillong) | Registration open | Group league | 9-a-side, OPEN, MEN | just opened, no teams yet |
+| 20 | Hyderabad Night League (hyderabad) | Draft | League | 8-a-side, OPEN, MEN | draft half-filled by the organizer (no fee, limits or deadline yet) |
+| 21 | Delhi Winter 5s (delhi) | Completed | Knockout | 5-a-side, OPEN, MEN | old tournament whose organizer is now blocked |
 
-Every tournament gets grounds (1–4), a rule book (from the master rules + custom rules), venue details and contact phone where relevant.
+Every tournament except the bare draft has grounds (1–4), a rule book (the master rules; some drop one and add custom rules), venue details and a contact phone. Staff come with the invite that brought them in.
 
 ## Teams, squads, staff, invites
 - **Team statuses**: pending approval, rejected (with reason), awaiting payment, confirmed, withdrawn, removed. **Sources**: added by organizer, and requested by a captain (including a captain at the 2-request limit).
@@ -77,8 +83,8 @@ Online paid (Razorpay ids + receipt), online created but not paid, offline in **
 - **Home content (CMS)**: posters, announcements, ads × **live / scheduled / expired / paused**; targeting all-India / state / district / city; internal links (tournament, team, player, match) and external URLs; 30 days of impression/click stats.
 
 ## Build order (one step at a time: write → run → check in the app → commit)
-1. Framework + places + accounts & profiles: **done** (17 cities in 9 states, 24 grounds; 322 users: 18 personas, 271 pool players, 30 guests, pending + blocked)
-2. Tournaments (all rows above) + grounds + rule books + staff
+1. Framework + places + accounts & profiles: **done** (17 cities in 9 states, 24 grounds; 339 users: 18 personas, 288 pool players, 30 guests, pending + blocked)
+2. Tournaments (all rows above) + grounds + rule books + staff: **done** (21 tournaments, 27 grounds, 22 staff with their invites; pending invites use known `demo-invite-NNNN-maidaan` tokens so they open from the login sheet)
 3. Teams, squads, invites
 4. Payments
 5. Fixtures + finished results + standings
