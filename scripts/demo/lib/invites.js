@@ -5,6 +5,8 @@ const { sha256 } = require("../../../utils/crypto");
 const { INVITE_STATUS, INVITE_TTL_DAYS } = require("../../../constants/invite.constants");
 
 const createInviteMaker = (ctx) => {
+  // One maker per seed run: the counter keeps tokens unique across steps
+  if (ctx.makeInvite) return ctx.makeInvite;
   const { Invite } = ctx.models;
   const { time } = ctx;
   let counter = 0;
@@ -14,7 +16,7 @@ const createInviteMaker = (ctx) => {
    * status: PENDING | ACCEPTED | DECLINED | EXPIRED | REVOKED
    * sentDaysAgo: when the invite email went out
    */
-  return async ({
+  ctx.makeInvite = async ({
     type,
     user,
     inviter,
@@ -45,6 +47,7 @@ const createInviteMaker = (ctx) => {
     }
     return { invite, token, url, answeredAt };
   };
+  return ctx.makeInvite;
 };
 
 module.exports = { createInviteMaker };

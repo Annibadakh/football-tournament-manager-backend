@@ -1,6 +1,6 @@
 # Demo & test seed data (plan)
 
-Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–2 done.
+Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–3 done.
 Goal: one command fills a **non-production** database with realistic Indian football data that shows **every state, mode and edge case** of Maidaan, for manual testing and demos. It's built and checked **step by step**, one module at a time.
 
 ## How it works (proposed)
@@ -83,9 +83,9 @@ Online paid (Razorpay ids + receipt), online created but not paid, offline in **
 - **Home content (CMS)**: posters, announcements, ads × **live / scheduled / expired / paused**; targeting all-India / state / district / city; internal links (tournament, team, player, match) and external URLs; 30 days of impression/click stats.
 
 ## Build order (one step at a time: write → run → check in the app → commit)
-1. Framework + places + accounts & profiles: **done** (17 cities in 9 states, 24 grounds; 339 users: 18 personas, 288 pool players, 30 guests, pending + blocked)
+1. Framework + places + accounts & profiles: **done** (17 cities in 9 states, 24 grounds; 379 users: 18 personas, 328 pool players, 30 guests, pending + blocked)
 2. Tournaments (all rows above) + grounds + rule books + staff: **done** (21 tournaments, 27 grounds, 22 staff with their invites; pending invites use known `demo-invite-NNNN-maidaan` tokens so they open from the login sheet)
-3. Teams, squads, invites
+3. Teams, squads, invites: **done** (120 teams in all 6 statuses, 969 squad members in all 5 member statuses; team-join, staff and account-setup invites in every status; plans in `scripts/demo/data/teams.js`)
 4. Payments
 5. Fixtures + finished results + standings
 6. Live matches, events, logs, card notices

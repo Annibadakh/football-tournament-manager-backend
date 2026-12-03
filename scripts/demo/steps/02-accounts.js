@@ -18,7 +18,7 @@ const CITY_WEIGHTS = [
 // Players grouped by who can play which category (age groups, women's, veterans)
 const POOLS = [
   { key: "men", count: 110, gender: GENDER.MALE, ages: [18, 34] },
-  { key: "youth", count: 40, gender: GENDER.MALE, ages: [15, 18] },
+  { key: "youth", count: 80, gender: GENDER.MALE, ages: [15, 18] },
   { key: "kids", count: 40, gender: GENDER.MALE, ages: [11, 13] },
   { key: "women", count: 50, gender: GENDER.FEMALE, ages: [16, 38] },
   { key: "veterans", count: 45, gender: GENDER.MALE, ages: [35, 52] },
@@ -117,7 +117,15 @@ const run = async (ctx) => {
     (persona.positions ?? []).forEach((code, index) =>
       positionRows.push({ userId: user.id, positionId: positionIds[code], isPrimary: index === 0 }),
     );
-    personas[persona.key] = { ...persona, user, city: persona.city };
+    personas[persona.key] = {
+      ...persona,
+      user,
+      city: persona.city,
+      region: cities[persona.city].region,
+      positions: persona.positions ?? [],
+      gender: GENDER[persona.gender],
+      age: persona.age,
+    };
   }
   const owner = personas.owner.user;
   await User.update({ createdBy: owner.id }, { where: { accountRole: ACCOUNT_ROLE.ADMIN } });
@@ -167,6 +175,9 @@ const run = async (ctx) => {
         cityKey: person.cityKey,
         region: cities[person.cityKey].region,
         positions: randomPositions(),
+        age: person.age,
+        gender: pool.gender,
+        pool: pool.key,
       });
     }
     const users = await User.bulkCreate(rows);
@@ -202,13 +213,20 @@ const run = async (ctx) => {
       cityPlaceId: random.chance(0.6) ? cities[person.cityKey].place.id : null,
       createdBy: addedBy.user.id,
     });
-    guestMeta.push({ cityKey: person.cityKey, region: cities[person.cityKey].region, gender });
+    guestMeta.push({
+      cityKey: person.cityKey,
+      region: cities[person.cityKey].region,
+      gender,
+      age: person.age,
+      positions: [random.pick(["DEF", "MID", "FWD", "GK"])],
+      addedBy: addedBy.key,
+    });
   }
   const guests = (await User.bulkCreate(guestRows)).map((user, index) => {
     // A guest's position is auto-added when a captain picks it for them
     positionRows.push({
       userId: user.id,
-      positionId: positionIds[random.pick(["DEF", "MID", "FWD", "GK"])],
+      positionId: positionIds[guestMeta[index].positions[0]],
       isPrimary: true,
     });
     return { user, ...guestMeta[index] };
@@ -228,7 +246,14 @@ const run = async (ctx) => {
 
   await UserPosition.bulkCreate(positionRows);
 
-  ctx.users = { personas, pools, guests, password: DEMO_PASSWORD, domain: DEMO_DOMAIN };
+  ctx.users = {
+    personas,
+    pools,
+    guests,
+    password: DEMO_PASSWORD,
+    domain: DEMO_DOMAIN,
+    positionIds,
+  };
   const total = await User.count();
   return {
     personas: PERSONAS.length,
