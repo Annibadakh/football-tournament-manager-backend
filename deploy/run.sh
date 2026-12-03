@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs a one-off command in the API image of an environment, e.g.
-#   ./run.sh staging npx sequelize-cli db:seed:all      (first deploy: master data)
+#   ./run.sh staging npm run db:data:status              (which data scripts have run)
 #   ./run.sh production npm run create:superadmin        (interactive)
-#   ./run.sh production npx sequelize-cli db:migrate:undo
+#   ./run.sh production npm run db:check                  (models vs database, changes nothing)
 set -euo pipefail
 ENVIRONMENT="${1:?Usage: $0 staging|production <command...>}"
 shift

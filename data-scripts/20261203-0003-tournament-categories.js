@@ -1,6 +1,4 @@
-"use strict";
-
-// Starting master data; admins get management screens for these later
+// Game formats, age groups and gender categories (master data). Adds any that are missing by code.
 const GAME_FORMATS = [
   {
     code: "5_A_SIDE",
@@ -75,23 +73,17 @@ const withTimestamps = (rows) => {
 };
 
 module.exports = {
-  async up(queryInterface) {
-    await queryInterface.bulkInsert("game_formats", withTimestamps(GAME_FORMATS), {
-      ignoreDuplicates: true,
-    });
-    await queryInterface.bulkInsert("age_groups", withTimestamps(AGE_GROUPS), {
-      ignoreDuplicates: true,
-    });
-    await queryInterface.bulkInsert("gender_categories", withTimestamps(GENDER_CATEGORIES), {
-      ignoreDuplicates: true,
-    });
-  },
-
-  async down(queryInterface) {
-    await queryInterface.bulkDelete("gender_categories", {
-      code: GENDER_CATEGORIES.map((row) => row.code),
-    });
-    await queryInterface.bulkDelete("age_groups", { code: AGE_GROUPS.map((row) => row.code) });
-    await queryInterface.bulkDelete("game_formats", { code: GAME_FORMATS.map((row) => row.code) });
+  description: "Tournament categories (master data)",
+  async up({ sequelize, transaction, log }) {
+    const queryInterface = sequelize.getQueryInterface();
+    const options = { ignoreDuplicates: true, transaction };
+    await queryInterface.bulkInsert("game_formats", withTimestamps(GAME_FORMATS), options);
+    await queryInterface.bulkInsert("age_groups", withTimestamps(AGE_GROUPS), options);
+    await queryInterface.bulkInsert(
+      "gender_categories",
+      withTimestamps(GENDER_CATEGORIES),
+      options,
+    );
+    log("game formats, age groups and gender categories checked");
   },
 };

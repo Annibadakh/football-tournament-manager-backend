@@ -10,10 +10,21 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
-      tournamentId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      matchId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+      tournamentId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "tournaments", key: "id" },
+        onDelete: "CASCADE",
+        onUpdate: "NO ACTION",
+      },
+      matchId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        references: { model: "matches", key: "id" },
+        onDelete: "CASCADE",
+        onUpdate: "NO ACTION",
+      },
       title: { type: DataTypes.STRING(120), allowNull: false },
       youtubeVideoId: { type: DataTypes.CHAR(11), allowNull: false },
       scheduledAt: { type: DataTypes.DATE, allowNull: true },
@@ -30,7 +41,15 @@ module.exports = (sequelize) => {
       createdBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
       updatedBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     },
-    { tableName: "streams" },
+    {
+      tableName: "streams",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "idx_streams_tournament_status", fields: ["tournament_id", "status"] },
+        { name: "uq_streams_match", unique: true, fields: ["match_id"] },
+        { name: "uq_streams_uuid", unique: true, fields: ["uuid"] },
+      ],
+    },
   );
 
   Stream.associate = (models) => {

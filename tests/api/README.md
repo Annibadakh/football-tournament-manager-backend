@@ -14,7 +14,7 @@ End-to-end checks that call a real running API: one file per phase, run in order
 
 ## Run
 ```bash
-npx sequelize-cli db:migrate && npx sequelize-cli db:seed:all
+npm run db:sync && npm run db:data
 npm run test:api
 ```
 Each suite prints `PASS`/`FAIL` lines and `N/N passed`; the runner prints one summary line per suite (with the failures) and exits non-zero if anything failed. A single suite: start the server as the runner does, then `node tests/api/05b-live.mjs`.

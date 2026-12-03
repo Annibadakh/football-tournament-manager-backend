@@ -10,16 +10,27 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
-      tokenHash: { type: DataTypes.CHAR(64), allowNull: false, unique: true },
+      tokenHash: { type: DataTypes.CHAR(64), allowNull: false },
       type: {
         type: DataTypes.TINYINT.UNSIGNED,
         allowNull: false,
         validate: { isIn: [Object.values(INVITE_TYPE)] },
       },
-      userId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      invitedBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+      userId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "CASCADE",
+        onUpdate: "NO ACTION",
+      },
+      invitedBy: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        references: { model: "users", key: "id" },
+        onDelete: "SET NULL",
+        onUpdate: "NO ACTION",
+      },
       status: {
         type: DataTypes.TINYINT.UNSIGNED,
         allowNull: false,
@@ -31,7 +42,16 @@ module.exports = (sequelize) => {
       // Type-specific context (team, position, ...) added by later phases
       payload: { type: DataTypes.JSON, allowNull: true },
     },
-    { tableName: "invites" },
+    {
+      tableName: "invites",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "fk_invites_invited_by", fields: ["invited_by"] },
+        { name: "idx_invites_user_id_type_status", fields: ["user_id", "type", "status"] },
+        { name: "uq_invites_token_hash", unique: true, fields: ["token_hash"] },
+        { name: "uq_invites_uuid", unique: true, fields: ["uuid"] },
+      ],
+    },
   );
 
   Invite.associate = (models) => {

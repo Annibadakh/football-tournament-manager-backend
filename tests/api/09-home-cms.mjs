@@ -30,6 +30,11 @@ const call = async (method, path, { body, token, redirect } = {}) => {
 const login = async (email, password) =>
   (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
 const run = Date.now().toString().slice(-6);
+// Dates relative to today (India time), so the suite works on any day
+const day = (offset) =>
+  new Date(Date.now() + offset * 86400000).toLocaleDateString("en-CA", {
+    timeZone: "Asia/Kolkata",
+  });
 
 const A = await login("owner@maidaan.test", "Owner1234");
 const O = await login("organizer@maidaan.test", "Organizer1");
@@ -48,7 +53,7 @@ const section = (data, key) => data.sections.find((s) => s.key === key);
 const makeTournament = async (
   label,
   venueId,
-  { status = 2, startDate = "2026-12-03", endDate = "2026-12-05" } = {},
+  { status = 2, startDate = day(3), endDate = day(5) } = {},
 ) => {
   const t = (
     await call("POST", "/tournaments", {
@@ -87,12 +92,12 @@ const makeTournament = async (
   return { ...t, dbId: (await Tournament.findOne({ where: { slug: t.slug } })).id };
 };
 const mumbaiCup = await makeTournament("Marine Drive Cup", cooperage.id, {
-  startDate: "2026-12-02",
+  startDate: day(1),
 });
 const doneCup = await makeTournament("Gateway Finals", cooperage.id, {
   status: 4,
-  startDate: "2026-11-20",
-  endDate: "2026-11-30",
+  startDate: day(-12),
+  endDate: day(-2),
 });
 const team = await Team.create({
   tournamentId: doneCup.dbId,

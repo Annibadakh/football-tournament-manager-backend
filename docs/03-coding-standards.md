@@ -208,4 +208,17 @@ const team = await findTeamByUuid(uuid);
 - `// TODO:` must say what is left to do.
 
 ## Tooling (to be set up)
-- ESLint plus Prettier. Database **migrations** with sequelize-cli instead of tables created by hand or `sync()`.
+- ESLint plus Prettier. The **models are the database schema**, applied with `npm run db:sync` (adds only); data changes and anything sync can't do go in **data scripts** (see "Database changes" below).
+
+## Database changes
+The models are the schema. `npm run db:sync` runs `sequelize.sync({ alter: { drop: false } })` as a deploy step (never at app start): it creates missing tables and adds missing columns and indexes, then aligns foreign-key rules. It never changes or drops an existing column. `npm run db:check` shows the differences without changing anything.
+
+| Change | How |
+|---|---|
+| New table, new column | Add it to the model (and `npm run db:sync`). A new column on a big table must be nullable or have a default |
+| New index | Add it to the model's `indexes` **with a `name`** (`idx_<table>_<columns>`, `uq_…` for unique, `ft_…` FULLTEXT, `sidx_…` SPATIAL). Never `unique: true` on a column: name a unique index instead (a column-level unique adds a duplicate index on every alter) |
+| Foreign key | On the column: `references: { model: "<table>", key: "id" }, onDelete, onUpdate`. Associations never decide constraints (`models/index.js` keeps the declared ones) |
+| Fill / fix / move data, seed data | A data script: `npm run db:new-data-script -- <name>`, then `npm run db:data`. Runs once per database, in a transaction; try it with `npm run db:data -- --dry-run` |
+| Change a column's type or nullability, rename, drop a column or index | Change the model **and** write a data script with the explicit `ALTER TABLE` (`transaction: false`, written to be safe to re-run: check the current state first). Renames: add the new column, copy the data, switch the code, drop the old column in a later release |
+
+Data scripts are never edited after they have run on staging or production (`db:data:status` flags changed files); write a new one instead.

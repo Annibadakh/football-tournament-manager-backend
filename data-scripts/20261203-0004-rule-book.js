@@ -1,5 +1,3 @@
-"use strict";
-
 const crypto = require("crypto");
 
 // Starter rule book (categories: 1 general, 2 match, 3 discipline, 4 eligibility); admins edit it in the app
@@ -47,25 +45,25 @@ const RULES = [
   ],
 ];
 
+// Adds only the starter rules whose title isn't there yet (admins edit the rule book in the app)
 module.exports = {
-  async up(queryInterface) {
+  description: "Starter rule book",
+  async up({ sequelize, transaction, log }) {
+    const [existing] = await sequelize.query("SELECT title FROM rules", { transaction });
+    const titles = new Set(existing.map((row) => row.title));
     const now = new Date();
-    await queryInterface.bulkInsert(
-      "rules",
-      RULES.map(([category, title, description], index) => ({
-        uuid: crypto.randomUUID(),
-        title,
-        description,
-        category,
-        sort_order: index + 1,
-        is_active: true,
-        created_at: now,
-        updated_at: now,
-      })),
-    );
-  },
-
-  async down(queryInterface) {
-    await queryInterface.bulkDelete("rules", { title: RULES.map(([, title]) => title) });
+    const missing = RULES.map(([category, title, description], index) => ({
+      uuid: crypto.randomUUID(),
+      title,
+      description,
+      category,
+      sort_order: index + 1,
+      is_active: true,
+      created_at: now,
+      updated_at: now,
+    })).filter((rule) => !titles.has(rule.title));
+    if (missing.length)
+      await sequelize.getQueryInterface().bulkInsert("rules", missing, { transaction });
+    log(`${missing.length} starter rules added`);
   },
 };

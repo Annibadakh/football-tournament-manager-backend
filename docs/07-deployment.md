@@ -95,8 +95,7 @@ Fill every empty value. `JWT_ACCESS_SECRET`: `openssl rand -hex 48` (different p
 
 ### 2.2 First deploy
 ```bash
-./deploy.sh staging                         # production: ./deploy.sh production v2.0.0
-./run.sh staging npx sequelize-cli db:seed:all   # master data: positions, categories, rules
+./deploy.sh staging                         # tables (db:sync) + seed data (db:data); production: ./deploy.sh production v2.0.0
 ./run.sh staging npm run create:superadmin      # asks for name, email, password
 ```
 Open the web app, log in as the superadmin, and follow "First data from the app" in `docs/06-setup-guide.md`.
@@ -129,7 +128,7 @@ Put the endpoint and password in `.env.production` (`DB_HOST`, `DB_PASSWORD`).
 | Staging | `./deploy.sh staging` | Latest `version-2` of both repos |
 | Production | `git tag v2.1.0 && git push --tags` in **both** repos, then `./deploy.sh production v2.1.0` | Deploy a tag that has been on staging first |
 
-`deploy.sh` checks out the ref in both repos, builds the images (tagged with both commits), starts Redis (and MySQL on staging), runs migrations, restarts the app, and waits for `/api/v1/health`. It stops with a message if anything fails; the previous containers keep running until `up` succeeds.
+`deploy.sh` checks out the ref in both repos, builds the images (tagged with both commits), starts Redis (and MySQL on staging), runs `db:sync` (tables, columns and indexes from the models; adds only) and `db:data` (pending data scripts, seed data included), restarts the app, and waits for `/api/v1/health`. It stops with a message if anything fails; the previous containers keep running until `up` succeeds.
 
 Check that CI is green on GitHub before deploying.
 
@@ -137,7 +136,7 @@ Check that CI is green on GitHub before deploying.
 ```bash
 ./deploy.sh production v2.0.0      # the previous tag (or a commit)
 ```
-Migrations only add things, so older code runs on the newer schema. If a migration itself must be undone: `./run.sh production npx sequelize-cli db:migrate:undo` (one step), after taking an RDS snapshot.
+`db:sync` only adds tables, columns and indexes, so older code runs on the newer schema. Data scripts don't run backwards: if one did something wrong, write a new data script that corrects it (take an RDS snapshot first).
 
 ### Before a risky change (production)
 RDS console → the instance → *Actions → Take snapshot*, named after the release.
@@ -151,7 +150,7 @@ docker compose -p maidaan-production logs --tail 200 -f api      # worker, web, 
 Errors with stack traces are in Sentry (filter by environment and release).
 
 ### One-off commands
-`./run.sh <env> <command>`, e.g. `npx sequelize-cli db:migrate:status`, `npm run create:superadmin`.
+`./run.sh <env> <command>`, e.g. `npm run db:check`, `npm run db:data:status`, `npm run create:superadmin`.
 
 ---
 

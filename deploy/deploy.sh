@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys one environment on this VM:  ./deploy.sh staging|production [git-ref]
 #   git-ref: branch or tag to deploy (default: version-2). To roll back, deploy the previous tag.
-# Steps: update both repos → build images → (staging) start MySQL → migrate → restart → health check.
+# Steps: update both repos → build images → (staging) start MySQL → db:sync + db:data → restart → health check.
 set -euo pipefail
 
 ENVIRONMENT="${1:-}"
@@ -52,8 +52,9 @@ compose build
 echo "==> Data services"
 compose up -d --wait redis $([ "$ENVIRONMENT" = staging ] && echo mysql)
 
-echo "==> Migrations"
-compose run --rm --no-deps api npx sequelize-cli db:migrate
+echo "==> Database: structure (models) and data scripts"
+compose run --rm --no-deps api npm run --silent db:sync
+compose run --rm --no-deps api npm run --silent db:data
 
 echo "==> Start"
 compose up -d --remove-orphans api worker web

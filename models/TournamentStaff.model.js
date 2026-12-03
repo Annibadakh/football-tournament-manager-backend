@@ -15,10 +15,21 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
-      tournamentId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      userId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+      tournamentId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "tournaments", key: "id" },
+        onDelete: "CASCADE",
+        onUpdate: "NO ACTION",
+      },
+      userId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "RESTRICT",
+        onUpdate: "NO ACTION",
+      },
       staffRole: {
         type: DataTypes.TINYINT.UNSIGNED,
         allowNull: false,
@@ -35,6 +46,16 @@ module.exports = (sequelize) => {
     },
     {
       tableName: "tournament_staff",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "idx_tournament_staff_user_id_status", fields: ["user_id", "status"] },
+        {
+          name: "uq_tournament_staff_tournament_id_user_id_staff_role_active_lock",
+          unique: true,
+          fields: ["tournament_id", "user_id", "staff_role", "active_lock"],
+        },
+        { name: "uq_tournament_staff_uuid", unique: true, fields: ["uuid"] },
+      ],
       hooks: {
         beforeSave: (staff) => {
           staff.activeLock = activeLockFor(staff.status, LOCKING_STAFF_STATUSES);

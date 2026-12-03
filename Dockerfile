@@ -7,7 +7,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# Production dependencies only (sequelize-cli is one: migrations run from this image)
+# Production dependencies only (db:sync and db:data run from this image too)
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 

@@ -10,11 +10,10 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
       fullName: { type: DataTypes.STRING(100), allowNull: false },
-      email: { type: DataTypes.STRING(255), allowNull: false, unique: true },
-      phone: { type: DataTypes.CHAR(10), allowNull: true, unique: true },
+      email: { type: DataTypes.STRING(255), allowNull: false },
+      phone: { type: DataTypes.CHAR(10), allowNull: true },
       passwordHash: { type: DataTypes.STRING(255), allowNull: true },
       accountRole: {
         type: DataTypes.TINYINT.UNSIGNED,
@@ -33,7 +32,13 @@ module.exports = (sequelize) => {
         allowNull: true,
         validate: { isIn: [Object.values(GENDER)] },
       },
-      cityPlaceId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+      cityPlaceId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        references: { model: "places", key: "id" },
+        onDelete: "SET NULL",
+        onUpdate: "NO ACTION",
+      },
       bio: { type: DataTypes.STRING(500), allowNull: true },
       photoKey: { type: DataTypes.STRING(255), allowNull: true },
       lastLoginAt: { type: DataTypes.DATE, allowNull: true },
@@ -45,6 +50,18 @@ module.exports = (sequelize) => {
     },
     {
       tableName: "users",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "fk_users_city_place_id", fields: ["city_place_id"] },
+        {
+          name: "idx_users_account_role_account_status",
+          fields: ["account_role", "account_status"],
+        },
+        { name: "idx_users_full_name", fields: ["full_name"] },
+        { name: "uq_users_email", unique: true, fields: ["email"] },
+        { name: "uq_users_phone", unique: true, fields: ["phone"] },
+        { name: "uq_users_uuid", unique: true, fields: ["uuid"] },
+      ],
       paranoid: true,
       // Password hashes are never loaded unless a query asks for the withPassword scope
       defaultScope: { attributes: { exclude: ["passwordHash"] } },
@@ -56,7 +73,8 @@ module.exports = (sequelize) => {
     User.belongsTo(models.Place, { foreignKey: "cityPlaceId", as: "city" });
     User.hasMany(models.UserPosition, { foreignKey: "userId", as: "userPositions" });
     User.belongsToMany(models.Position, {
-      through: models.UserPosition,
+      // The model already has the named unique index; don't let Sequelize add a second one
+      through: { model: models.UserPosition, unique: false },
       foreignKey: "userId",
       otherKey: "positionId",
       as: "positions",

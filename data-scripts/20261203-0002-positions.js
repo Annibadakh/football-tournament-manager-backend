@@ -1,6 +1,4 @@
-"use strict";
-
-// Master list of playing positions (business rule 2.4)
+// Master list of playing positions (business rule 2.4). Adds any that are missing; never edits.
 const POSITIONS = [
   { code: "GK", name: "Goalkeeper", short_name: "GK", sort_order: 1 },
   { code: "DEF", name: "Defender", short_name: "DEF", sort_order: 2 },
@@ -9,18 +7,14 @@ const POSITIONS = [
 ];
 
 module.exports = {
-  async up(queryInterface) {
+  description: "Playing positions (master data)",
+  async up({ sequelize, transaction, log }) {
     const now = new Date();
-    await queryInterface.bulkInsert(
+    await sequelize.getQueryInterface().bulkInsert(
       "positions",
       POSITIONS.map((position) => ({ ...position, created_at: now, updated_at: now })),
-      { ignoreDuplicates: true },
+      { ignoreDuplicates: true, transaction },
     );
-  },
-
-  async down(queryInterface) {
-    await queryInterface.bulkDelete("positions", {
-      code: POSITIONS.map((position) => position.code),
-    });
+    log(`${POSITIONS.length} positions checked`);
   },
 };

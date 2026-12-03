@@ -10,7 +10,6 @@ module.exports = (sequelize) =>
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
       title: { type: DataTypes.STRING(150), allowNull: false },
       description: { type: DataTypes.TEXT, allowNull: false },
@@ -24,5 +23,15 @@ module.exports = (sequelize) =>
       createdBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
       updatedBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     },
-    { tableName: "rules" },
+    {
+      tableName: "rules",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        {
+          name: "idx_rules_is_active_category_sort_order",
+          fields: ["is_active", "category", "sort_order"],
+        },
+        { name: "uq_rules_uuid", unique: true, fields: ["uuid"] },
+      ],
+    },
   );

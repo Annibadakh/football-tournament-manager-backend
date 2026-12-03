@@ -9,9 +9,8 @@ module.exports = (sequelize) =>
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
-      googlePlaceId: { type: DataTypes.STRING(255), allowNull: false, unique: true },
+      googlePlaceId: { type: DataTypes.STRING(255), allowNull: false },
       name: { type: DataTypes.STRING(255), allowNull: false },
       formattedAddress: { type: DataTypes.STRING(500), allowNull: true },
       area: { type: DataTypes.STRING(150), allowNull: true },
@@ -28,6 +27,16 @@ module.exports = (sequelize) =>
     },
     {
       tableName: "places",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "ft_places_text", type: "FULLTEXT", fields: ["name", "area", "city", "district"] },
+        { name: "idx_places_city", fields: ["city"] },
+        { name: "idx_places_district", fields: ["district"] },
+        { name: "idx_places_state", fields: ["state"] },
+        { name: "sidx_places_location", type: "SPATIAL", fields: ["location"] },
+        { name: "uq_places_google_place_id", unique: true, fields: ["google_place_id"] },
+        { name: "uq_places_uuid", unique: true, fields: ["uuid"] },
+      ],
       defaultScope: { attributes: { exclude: ["location"] } },
     },
   );

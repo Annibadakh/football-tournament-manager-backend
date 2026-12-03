@@ -1,34 +1,21 @@
 # Setup guide: environment and starting data
 
 Use this guide to bring up a fresh Maidaan environment (local, staging or production) that is ready to use.
-Order: **1 database → 2 backend `.env` → 3 seed master data → 4 superadmin → 5 frontend `.env` → 6 checks → 7 first data from the app**.
+Order: **1 database (`db:sync`) → 2 backend `.env` → 3 data scripts (`db:data`) → 4 superadmin → 5 frontend `.env` → 6 checks → 7 first data from the app**.
 
 ---
 
-## 1. Database: confirm the tables came from migrations
+## 1. Database: tables from the models
 
-The schema is defined **only by migrations** (`migrations/`). They create indexes and constraints that the app depends on:
-- unique keys
-- the spatial index on `places.location`
-- the `active_lock` unique indexes (one team per player per tournament, unique jersey numbers)
-- foreign keys
-
-The app never calls `sequelize.sync()`.
-
-Check:
+The **models are the schema** (`models/`): tables, columns, named indexes (unique keys, the FULLTEXT search indexes, the SPATIAL index on `places.location`, the `active_lock` uniques) and foreign keys with their delete rules. Apply them with:
 ```bash
-npm run db:migrate:status
+npm run db:sync
 ```
-Every file should show `up`, the last one being `20261129100000-create-payments.js`. The `sequelize_meta` table should list all 11 migrations.
+It runs `sequelize.sync({ alter: { drop: false } })`: it creates missing tables and adds missing columns and indexes, aligns foreign-key rules, and **never changes or drops an existing column**. A second run does nothing. The app itself never syncs: run this after pulling new code (`deploy.sh` does it on servers).
 
-- **All `up`**: nothing to do.
-- **Some `down`**: run `npm run db:migrate`.
-- **Tables exist but `sequelize_meta` is empty or missing** (they were created another way, for example a sync or an SQL dump): the indexes above may be missing. On a database without real data, start clean:
-  ```sql
-  DROP DATABASE maidaan;
-  CREATE DATABASE maidaan CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-  ```
-  then run `npm run db:migrate`.
+`npm run db:check` compares the models with the database without changing anything (exit code 1 if they differ). It also lists anything sync won't touch (a nullability change, a column the models no longer have): those need a data script (see `docs/03-coding-standards.md`, "Database changes").
+
+**Existing databases** (built by the old migrations, or by an earlier plain `sync`): just run `npm run db:sync`. It adds the named indexes, sets foreign keys to the models' rules and removes indexes that only duplicate a declared one. Then `npm run db:check` should say the schema matches.
 
 The database must be **MySQL 8** (not MariaDB). MySQL 8 is needed for SRID 4326 points and `utf8mb4_0900_ai_ci`.
 
@@ -102,20 +89,21 @@ Everything else can stay empty locally (`REDIS_URL` too, but then jobs aren't re
 
 ---
 
-## 3. Seed master data
+## 3. Data scripts (seed data included)
 
 ```bash
-npm run db:seed
+npm run db:data
 ```
-This runs three seeders once each. They are recorded in `sequelize_data`, so running the command again doesn't duplicate rows.
+Runs every pending file in `data-scripts/` once, in name order, and records it in the `data_scripts` table (`npm run db:data:status` lists them; `-- --dry-run` tries pending ones and rolls back). The first ones:
 
-| Seeder | Table(s) | Rows |
-|---|---|---|
-| `20261126100000-positions` | `positions` | GK Goalkeeper, DEF Defender, MID Midfielder, FWD Forward / Striker |
-| `20261127100000-tournament-categories` | `game_formats` | 5, 6, 7, 8, 9 and 11-a-side (players per side, default min/max squad) |
-| | `age_groups` | Open, U12, U14, U16, U17, U19, U21, Veterans (35+) |
-| | `gender_categories` | Men, Women, Mixed |
-| `20261127100100-master-rules` | `rules` | 9 starter rules (general, match, discipline, eligibility). Admins edit them in the app (Dashboard → Rule book) |
+| Data script | What |
+|---|---|
+| `20261203-0001-places-location-srid` | `places.location` restricted to SRID 4326 so MySQL uses the spatial index (Sequelize can't declare it) |
+| `20261203-0002-positions` | GK Goalkeeper, DEF Defender, MID Midfielder, FWD Forward / Striker |
+| `20261203-0003-tournament-categories` | Game formats 5, 6, 7, 8, 9 and 11-a-side; age groups Open, U12, U14, U16, U17, U19, U21, Veterans (35+); Men, Women, Mixed |
+| `20261203-0004-rule-book` | 9 starter rules (general, match, discipline, eligibility). Admins edit them in the app (Dashboard → Rule book) |
+
+The seed scripts only add rows that are missing, so they are safe on a database that was seeded before.
 
 Check:
 ```sql
@@ -123,10 +111,9 @@ SELECT COUNT(*) FROM positions;          -- 4
 SELECT COUNT(*) FROM game_formats;       -- 6
 SELECT COUNT(*) FROM age_groups;         -- 8
 SELECT COUNT(*) FROM gender_categories;  -- 3
-SELECT COUNT(*) FROM rules;              -- 9
-SELECT name FROM sequelize_data;         -- the 3 seeders
+SELECT COUNT(*) FROM rules;              -- 9 (or what admins have since)
+SELECT name, ran_at FROM data_scripts;   -- the scripts that have run
 ```
-Change seed data by adding a **new** seeder (`npm run make:seeder -- <name>`). Already-run seeders never run again.
 
 **Not seeded on purpose:**
 - `places` fill up as people pick locations (Google Places).

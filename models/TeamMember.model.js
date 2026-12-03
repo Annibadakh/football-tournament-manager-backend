@@ -14,12 +14,35 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
-      teamId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      tournamentId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      userId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      positionId: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false },
+      teamId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "teams", key: "id" },
+        onDelete: "CASCADE",
+        onUpdate: "NO ACTION",
+      },
+      tournamentId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "tournaments", key: "id" },
+        onDelete: "RESTRICT",
+        onUpdate: "NO ACTION",
+      },
+      userId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "users", key: "id" },
+        onDelete: "RESTRICT",
+        onUpdate: "NO ACTION",
+      },
+      positionId: {
+        type: DataTypes.TINYINT.UNSIGNED,
+        allowNull: false,
+        references: { model: "positions", key: "id" },
+        onDelete: "RESTRICT",
+        onUpdate: "NO ACTION",
+      },
       jerseyNumber: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false },
       isCaptain: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
       status: {
@@ -33,6 +56,22 @@ module.exports = (sequelize) => {
     },
     {
       tableName: "team_members",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "fk_team_members_position_id", fields: ["position_id"] },
+        { name: "idx_team_members_user_id_status", fields: ["user_id", "status"] },
+        {
+          name: "uq_team_members_team_id_jersey_number_active_lock",
+          unique: true,
+          fields: ["team_id", "jersey_number", "active_lock"],
+        },
+        {
+          name: "uq_team_members_tournament_id_user_id_active_lock",
+          unique: true,
+          fields: ["tournament_id", "user_id", "active_lock"],
+        },
+        { name: "uq_team_members_uuid", unique: true, fields: ["uuid"] },
+      ],
       // activeLock is derived from status so the DB unique indexes always match the business rule
       hooks: {
         beforeSave: (member) => {

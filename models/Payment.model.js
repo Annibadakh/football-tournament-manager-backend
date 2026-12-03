@@ -14,10 +14,21 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
-      teamId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
-      tournamentId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false },
+      teamId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "teams", key: "id" },
+        onDelete: "RESTRICT",
+        onUpdate: "NO ACTION",
+      },
+      tournamentId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        references: { model: "tournaments", key: "id" },
+        onDelete: "RESTRICT",
+        onUpdate: "NO ACTION",
+      },
       method: {
         type: DataTypes.TINYINT.UNSIGNED,
         allowNull: false,
@@ -42,11 +53,36 @@ module.exports = (sequelize) => {
       gatewayPaymentId: { type: DataTypes.STRING(40), allowNull: true },
       failureReason: { type: DataTypes.STRING(255), allowNull: true },
       receiptNumber: { type: DataTypes.STRING(20), allowNull: true },
-      paidByUserId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
-      recordedByUserId: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+      paidByUserId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        references: { model: "users", key: "id" },
+        onDelete: "SET NULL",
+        onUpdate: "NO ACTION",
+      },
+      recordedByUserId: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        references: { model: "users", key: "id" },
+        onDelete: "SET NULL",
+        onUpdate: "NO ACTION",
+      },
       paidAt: { type: DataTypes.DATE, allowNull: true },
     },
-    { tableName: "payments" },
+    {
+      tableName: "payments",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "fk_payments_paid_by_user_id", fields: ["paid_by_user_id"] },
+        { name: "fk_payments_recorded_by_user_id", fields: ["recorded_by_user_id"] },
+        { name: "idx_payments_team_status", fields: ["team_id", "status"] },
+        { name: "idx_payments_tournament_status", fields: ["tournament_id", "status"] },
+        { name: "uq_payments_gateway_order_id", unique: true, fields: ["gateway_order_id"] },
+        { name: "uq_payments_gateway_payment_id", unique: true, fields: ["gateway_payment_id"] },
+        { name: "uq_payments_receipt_number", unique: true, fields: ["receipt_number"] },
+        { name: "uq_payments_uuid", unique: true, fields: ["uuid"] },
+      ],
+    },
   );
 
   Payment.associate = (models) => {

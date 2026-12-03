@@ -10,8 +10,8 @@ Project documentation lives in [`docs/`](./docs/README.md).
 4. Install and prepare:
    ```bash
    npm install
-   npm run db:migrate
-   npm run db:seed
+   npm run db:sync
+   npm run db:data
    ```
 5. Create the first superadmin: `npm run create:superadmin` (prompts for name, email, password).
 6. Start: `npm run dev`, then check `GET http://localhost:5000/api/v1/health`.
@@ -62,7 +62,7 @@ Without keys, online payment is switched off and organizers can still record off
 | `npm run dev` / `npm start` | Run with nodemon / plain node |
 | `npm test` | Vitest + Supertest |
 | `npm run lint` / `npm run format` | ESLint / Prettier |
-| `npm run db:migrate` / `db:migrate:undo` | Apply / revert migrations |
-| `npm run db:seed` / `db:reset` | Run seeders / rebuild DB from scratch |
-| `npm run make:migration -- <name>` | Create a migration file |
+| `npm run db:sync` / `db:check` | Bring the database up to the models (adds only) / show differences |
+| `npm run db:data` / `db:data:status` | Run pending data scripts / list what has run |
+| `npm run db:new-data-script -- <name>` | Create a data script in `data-scripts/` |
 | `npm run create:superadmin` | Create the first superadmin account |

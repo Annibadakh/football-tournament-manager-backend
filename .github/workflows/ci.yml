@@ -77,10 +77,14 @@ jobs:
           nohup moto_server -p 5099 > /tmp/moto.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:5099 > /dev/null && break; sleep 1; done
           curl -sf -X PUT http://localhost:5099/maidaan-ci
-      - name: Migrate and seed
+      - name: Database from the models, then data scripts
         run: |
-          npx sequelize-cli db:migrate
-          npx sequelize-cli db:seed:all
+          npm run db:sync
+          npm run db:data
+          # A second sync must find nothing to do, and the check must pass
+          npm run db:sync | tee /tmp/second-sync.txt
+          grep -q ": 0 statements, 0 aligned" /tmp/second-sync.txt
+          npm run db:check
       - run: npm run test:api
       - name: Keep the server log when something fails
         if: failure()

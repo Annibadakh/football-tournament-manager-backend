@@ -24,6 +24,8 @@ module.exports = [
     files: ["tests/**/*.js", "vitest.config.mjs"],
     languageOptions: { sourceType: "module", globals: { ...globals.node, ...globals.vitest } },
   },
+  // Command-line scripts print their results
+  { files: ["scripts/**/*.js", "data-scripts/**/*.js"], rules: { "no-console": "off" } },
   // API suites (tests/api): scripts run with node against a live server
   {
     files: ["tests/api/**/*.mjs", "tests/api/**/*.cjs"],

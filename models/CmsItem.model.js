@@ -11,7 +11,6 @@ module.exports = (sequelize) => {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,
         allowNull: false,
-        unique: true,
       },
       kind: {
         type: DataTypes.TINYINT.UNSIGNED,
@@ -34,10 +33,25 @@ module.exports = (sequelize) => {
       endsAt: { type: DataTypes.DATE, allowNull: true },
       sortOrder: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
       isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
-      createdBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
+      createdBy: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: true,
+        references: { model: "users", key: "id" },
+        onDelete: "SET NULL",
+        onUpdate: "NO ACTION",
+      },
       updatedBy: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true },
     },
-    { tableName: "cms_items", paranoid: true },
+    {
+      tableName: "cms_items",
+      // Named like the database (sync adds an index only when no index has its name)
+      indexes: [
+        { name: "fk_cms_items_created_by", fields: ["created_by"] },
+        { name: "idx_cms_items_serving", fields: ["kind", "is_active", "starts_at"] },
+        { name: "uq_cms_items_uuid", unique: true, fields: ["uuid"] },
+      ],
+      paranoid: true,
+    },
   );
 
   CmsItem.associate = (models) => {

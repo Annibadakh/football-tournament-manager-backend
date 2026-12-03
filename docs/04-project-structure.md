@@ -7,7 +7,6 @@ Status: target structure for v2. Existing files move into it as each module is r
 football-tournament-manager-backend/
 ├── server.js                  # Entry point: checks DB connection, starts listening
 ├── app.js                     # Express app: security middleware, routes, 404 + error handler
-├── .sequelizerc               # Points sequelize-cli at config/, migrations/, seeders/, models/
 ├── .env.example               # Every required env var, with dummy values
 ├── config/
 │   ├── env.js                 # Loads dotenv once, validates with zod, exports config
@@ -42,8 +41,8 @@ football-tournament-manager-backend/
 ├── models/
 │   ├── index.js               # Loads models + defines associations
 │   └── <Model>.model.js
-├── migrations/                # Schema changes incl. indexes (sequelize-cli)
-├── seeders/                   # Superadmin + demo data
+├── data-scripts/              # One-off data changes + seed data, run once each (npm run db:data)
+├── scripts/db/                # db:sync / db:check (models → database), data-script runner
 ├── utils/
 │   ├── apiResponse.js         # sendSuccess()
 │   ├── ApiError.js            # Error class with status + code
@@ -63,7 +62,7 @@ The `dashboard` module is dropped: its only endpoint is unused (the frontend cal
 | 2 | Split `server.js` into `app.js` + `server.js`. Move `/upload-photo` into the upload module | `server.js` mixes setup, upload logic and startup |
 | 3 | Move the logic in `routes/authRoutes.js` and `routes/payment.js` into controllers and services | Routes only map URLs |
 | 4 | `models/index.js` with associations (Tournament→Team→Player, Match↔Team, Match→MatchPlayer/MatchEvent) | Enables `include` (no N+1) |
-| 5 | `migrations/` + `seeders/` and remove `sync()` | Versioned schema and indexes |
+| 5 | Models as the schema (`db:sync`, adds only) + tracked data scripts | Schema in one place, safe production changes (see 03-coding-standards, "Database changes") |
 | 6 | Rename files to `<module>.<layer>.js` and `middleware/` → `middlewares/` | Naming conventions |
 | 7 | Delete `controllers.zip` and the empty `liveMatchController.js` | Dead files |
 | 8 | `uploads/` gitignored with `.gitkeep`, plus `.env.example`, and commit `package-lock.json` | Reliable setup and pinned versions |
