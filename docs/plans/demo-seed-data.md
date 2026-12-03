@@ -1,6 +1,6 @@
 # Demo & test seed data (plan)
 
-Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–5 done.
+Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–6 done.
 Goal: one command fills a **non-production** database with realistic Indian football data that shows **every state, mode and edge case** of Maidaan, for manual testing and demos. It's built and checked **step by step**, one module at a time.
 
 ## How it works (proposed)
@@ -89,7 +89,7 @@ Online paid (Razorpay ids + receipt, 2.36% convenience fee), online started but 
 3. Teams, squads, invites: **done** (120 teams in all 6 statuses, 969 squad members in all 5 member statuses; team-join, staff and account-setup invites in every status; plans in `scripts/demo/data/teams.js`)
 4. Payments: **done** (104 payments: 60 online paid, 36 offline across all 4 modes, 3 started and 2 failed online, 3 refund due; receipts download as PDF)
 5. Fixtures + finished results + standings: **done** (139 matches from the app's own fixture generator across 12 tournaments: 96 completed, 2 walkovers, 1 forfeit, 4 cancelled, 36 scheduled; 4 won in extra time, 7 on penalties, 1 tie; 501 goals, 21 own goals, 142 yellows, 11 reds, 32 card notices; one result reopened by an admin and corrected. Every result is played through the live-scoring service, then moved back to its kick-off time. Fewer than the ~300 matches first estimated, because every tournament's team count is fixed and the fixtures follow from it)
-6. Live matches, events, logs, card notices
+6. Live matches, events, logs, card notices: **done** (7 matches live right now, one in every period of the clock: Pimpri Turf Masters on all 4 grounds (1st half, half-time, 2nd half, full time), the Maharashtra Open 2nd semi-final rescheduled by the organizer and in extra time, and both Bengaluru 7s semi-finals in extra time (2nd half, and the break). Pimpri also has 4 results from earlier this evening and its next round kicking off in about 45 minutes. Every time is set from the moment the seed runs, so the app's own clock shows the planned minute. Also fixed for step 5: the seed now runs in UTC like the database (raw updates had shifted backdated times by 5½ h), and match timing uses the game format's default half length)
 7. Streams
 8. Awards
 9. Notifications

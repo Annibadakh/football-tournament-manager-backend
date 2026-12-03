@@ -79,7 +79,7 @@ const run = async (ctx) => {
     });
 
     // ---------- kick-off times: rounds spread over the dates, evening slots per ground ----------
-    await tournament.reload();
+    await tournament.reload({ include: [{ model: GameFormat, as: "gameFormat" }] });
     const matches = await Match.findAll({
       where: { tournamentId: tournament.id },
       order: [["matchNumber", "ASC"]],

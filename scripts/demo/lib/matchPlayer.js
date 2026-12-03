@@ -49,35 +49,28 @@ const createMatchPlayer = (ctx) => {
   const scorerWeight = (member) =>
     (starIds.has(member.userId) ? 6 : 1) *
     ({ FWD: 3, MID: 2, DEF: 0.7, GK: 0.05 }[member.position.code] ?? 1);
+  // The app's defaults (half length, extra time) depend on players per side
+  const settingsOf = (tournament, gameFormat) =>
+    matchSettingsOf({ ...tournament.get({ plain: true }), gameFormat });
+
   const pickWeighted = (members, weight) =>
     random.weighted(members.map((member) => [member, weight(member)]));
 
   /**
-   * outcome: "normal" | "extraTime" | "penalties" | "tie" | "walkover" | "forfeit" | "cancelled"
-   * Returns the match after the result is in.
+   * Squads, the normal-time score and every planned event of a match (with its minute), plus
+   * helpers that send events and clock changes through the live-scoring service.
+   * forceLevel: both teams score the same in normal time (extra time, penalties, a tie).
    */
-  const play = async ({ match, tournament, actor, manager, outcome = "normal", gameFormat }) => {
-    const playStarted = new Date();
-    const kickoff = match.scheduledAt;
-    const homeTeam = await models.Team.findByPk(match.homeTeamId);
-    const awayTeam = await models.Team.findByPk(match.awayTeamId);
-
-    if (["walkover", "forfeit"].includes(outcome)) {
-      const winner = random.chance(0.5) ? homeTeam : awayTeam;
-      await liveService.awardMatch(manager, match.uuid, {
-        type: outcome,
-        winnerTeamId: winner.uuid,
-      });
-      await backdate(match, kickoff, playStarted, 0);
-      return;
-    }
-    if (outcome === "cancelled") {
-      await liveService.cancelMatch(manager, match.uuid);
-      await backdate(match, kickoff, playStarted, 0);
-      return;
-    }
-
-    const settings = matchSettingsOf(tournament);
+  const setupMatch = async ({
+    match,
+    tournament,
+    actor,
+    gameFormat,
+    homeTeam,
+    awayTeam,
+    forceLevel,
+  }) => {
+    const settings = settingsOf(tournament, gameFormat);
     const half = settings.halfMinutes;
     const extraHalf = settings.extraTimeHalfMinutes;
     const isKnockout = match.stage === MATCH_STAGE.KNOCKOUT;
@@ -90,10 +83,7 @@ const createMatchPlayer = (ctx) => {
       home: poisson(mean * strengthOf(homeTeam.id)),
       away: poisson(mean * strengthOf(awayTeam.id)),
     };
-    if (["extraTime", "penalties", "tie"].includes(outcome)) goals.away = goals.home;
-    if (isKnockout && outcome === "normal" && goals.home === goals.away) {
-      outcome = random.chance(0.5) ? "extraTime" : "penalties";
-    }
+    if (forceLevel) goals.away = goals.home;
 
     // Each player is booked at most once here; a deliberate second yellow is added separately
     const booked = new Set();
@@ -165,6 +155,48 @@ const createMatchPlayer = (ctx) => {
     };
     const period = (p) => liveService.changePeriod(actor, match.uuid, { period: p });
 
+    return { half, extraHalf, isKnockout, squads, teams, goals, event, send, planned, period };
+  };
+
+  /**
+   * outcome: "normal" | "extraTime" | "penalties" | "tie" | "walkover" | "forfeit" | "cancelled"
+   * Returns the match after the result is in.
+   */
+  const play = async ({ match, tournament, actor, manager, outcome = "normal", gameFormat }) => {
+    const playStarted = new Date();
+    const kickoff = match.scheduledAt;
+    const homeTeam = await models.Team.findByPk(match.homeTeamId);
+    const awayTeam = await models.Team.findByPk(match.awayTeamId);
+
+    if (["walkover", "forfeit"].includes(outcome)) {
+      const winner = random.chance(0.5) ? homeTeam : awayTeam;
+      await liveService.awardMatch(manager, match.uuid, {
+        type: outcome,
+        winnerTeamId: winner.uuid,
+      });
+      await backdate(match, kickoff, playStarted, 0);
+      return;
+    }
+    if (outcome === "cancelled") {
+      await liveService.cancelMatch(manager, match.uuid);
+      await backdate(match, kickoff, playStarted, 0);
+      return;
+    }
+
+    const setup = await setupMatch({
+      match,
+      tournament,
+      actor,
+      gameFormat,
+      homeTeam,
+      awayTeam,
+      forceLevel: ["extraTime", "penalties", "tie"].includes(outcome),
+    });
+    const { half, extraHalf, isKnockout, squads, goals, event, send, planned, period } = setup;
+    if (isKnockout && outcome === "normal" && goals.home === goals.away) {
+      outcome = random.chance(0.5) ? "extraTime" : "penalties";
+    }
+
     await period(MATCH_PERIOD.FIRST_HALF);
     for (const e of planned.filter((x) => x.minute <= half)) await send(e);
     await period(MATCH_PERIOD.HALF_TIME);
@@ -218,6 +250,141 @@ const createMatchPlayer = (ctx) => {
     await backdate(match, kickoff, playStarted, extraMinutes);
   };
 
+  /**
+   * Leaves a match live right now, at a period and minute: events up to that minute go in
+   * through the live-scoring service, and every timestamp (kick-off, period start, events, logs)
+   * is set so the app's own clock shows `minute` at the moment the seed finishes.
+   * Breaks (half-time, full time, extra-time break) take `minute` as minutes into the break.
+   */
+  const playLive = async ({
+    match,
+    tournament,
+    actor,
+    gameFormat,
+    period: target,
+    minute,
+    beforeKickoff,
+  }) => {
+    const homeTeam = await models.Team.findByPk(match.homeTeamId);
+    const awayTeam = await models.Team.findByPk(match.awayTeamId);
+    const goesToExtraTime = target >= MATCH_PERIOD.EXTRA_FIRST_HALF;
+    const setup = await setupMatch({
+      match,
+      tournament,
+      actor,
+      gameFormat,
+      homeTeam,
+      awayTeam,
+      forceLevel: goesToExtraTime,
+    });
+    const { half, extraHalf, event, send, planned, period } = setup;
+    const P = MATCH_PERIOD;
+    const ET_BREAK = 2;
+
+    // Wall-clock minutes from kick-off at which each period starts
+    const startsAt = {
+      [P.FIRST_HALF]: 0,
+      [P.HALF_TIME]: half,
+      [P.SECOND_HALF]: half + BREAK_MINUTES,
+      [P.FULL_TIME]: 2 * half + BREAK_MINUTES,
+      [P.EXTRA_FIRST_HALF]: 2 * half + BREAK_MINUTES + 5,
+      [P.EXTRA_HALF_TIME]: 2 * half + extraHalf + BREAK_MINUTES + 5,
+      [P.EXTRA_SECOND_HALF]: 2 * half + extraHalf + BREAK_MINUTES + 5 + ET_BREAK,
+    };
+    const baseMinute = {
+      [P.FIRST_HALF]: 0,
+      [P.SECOND_HALF]: half,
+      [P.EXTRA_FIRST_HALF]: 2 * half,
+      [P.EXTRA_SECOND_HALF]: 2 * half + extraHalf,
+    };
+    const playing = target in baseMinute;
+    // The football minute the match has reached (the clock shows this)
+    const reached = playing
+      ? minute
+      : { [P.HALF_TIME]: half, [P.FULL_TIME]: 2 * half, [P.EXTRA_HALF_TIME]: 2 * half + extraHalf }[
+          target
+        ];
+    // Half a minute into the current minute (the app counts the 1st minute from kick-off)
+    const nowWall = playing
+      ? startsAt[target] + (minute - baseMinute[target] - 1) + 0.5
+      : startsAt[target] + minute;
+    const kickoff = new Date(time.runStartedAt.getTime() - nowWall * time.MINUTE);
+    // e.g. put the planned kick-off time on the fixture before the match starts
+    if (beforeKickoff) await beforeKickoff(kickoff);
+    const wallOf = (m) => {
+      if (m <= half) return m - 0.5;
+      if (m <= 2 * half) return m - 0.5 + BREAK_MINUTES;
+      if (m <= 2 * half + extraHalf) return m - 0.5 + BREAK_MINUTES + 5;
+      return m - 0.5 + BREAK_MINUTES + 5 + ET_BREAK;
+    };
+
+    // Timestamps: whatever an action wrote (logs, events) gets the wall-clock time it happened
+    const lastId = async (table) =>
+      (await ctx.sequelize.query(`SELECT COALESCE(MAX(id), 0) id FROM ${table}`))[0][0].id;
+    let marks = { logs: await lastId("match_logs"), events: await lastId("match_events") };
+    const stamp = async (wallMinutes) => {
+      const at = new Date(kickoff.getTime() + wallMinutes * time.MINUTE);
+      await ctx.sequelize.query(
+        "UPDATE match_logs SET created_at = ? WHERE match_id = ? AND id > ?",
+        {
+          replacements: [at, match.id, marks.logs],
+        },
+      );
+      await ctx.sequelize.query(
+        "UPDATE match_events SET created_at = ?, updated_at = ? WHERE match_id = ? AND id > ?",
+        { replacements: [at, at, match.id, marks.events] },
+      );
+      marks = { logs: await lastId("match_logs"), events: await lastId("match_events") };
+    };
+
+    // Extra time: now and then a goal, and a booking or two
+    if (goesToExtraTime) {
+      if (random.chance(0.5)) {
+        const side = random.chance(0.5) ? "home" : "away";
+        planned.push(event(side, MATCH_EVENT_TYPE.GOAL, 2 * half + random.int(1, 2 * extraHalf)));
+      }
+      for (const side of ["home", "away"]) {
+        if (random.chance(0.4)) {
+          planned.push(
+            event(side, MATCH_EVENT_TYPE.YELLOW_CARD, 2 * half + random.int(1, 2 * extraHalf)),
+          );
+        }
+      }
+      planned.sort((a, b) => a.minute - b.minute);
+    }
+
+    const order = [
+      P.FIRST_HALF,
+      P.HALF_TIME,
+      P.SECOND_HALF,
+      P.FULL_TIME,
+      P.EXTRA_FIRST_HALF,
+      P.EXTRA_HALF_TIME,
+      P.EXTRA_SECOND_HALF,
+    ];
+    for (const p of order.slice(0, order.indexOf(target) + 1)) {
+      await period(p);
+      await stamp(startsAt[p]);
+      if (!(p in baseMinute)) continue;
+      const end =
+        p === target ? reached : baseMinute[p] + (p >= P.EXTRA_FIRST_HALF ? extraHalf : half);
+      const from = baseMinute[p];
+      for (const e of planned.filter((x) => x.minute > from && x.minute <= end)) {
+        // Nothing "in the future": an event in the current minute only if it has started
+        if (p === target && e.minute >= reached) continue;
+        await send(e);
+        await stamp(wallOf(e.minute));
+      }
+    }
+
+    const periodStartedAt = new Date(kickoff.getTime() + startsAt[target] * time.MINUTE);
+    await ctx.sequelize.query(
+      "UPDATE matches SET started_at = ?, period_started_at = ?, updated_at = ? WHERE id = ?",
+      { replacements: [kickoff, periodStartedAt, time.runStartedAt, match.id] },
+    );
+    return { kickoff };
+  };
+
   // Real minute → wall-clock offset from kick-off (half-time and extra-time breaks)
   const offsetMinutes = (minute, eventPeriod, half) => {
     if (eventPeriod >= MATCH_PERIOD.EXTRA_FIRST_HALF) return minute + BREAK_MINUTES + 5;
@@ -227,7 +394,8 @@ const createMatchPlayer = (ctx) => {
 
   const backdate = async (match, kickoff, since, extraMinutes) => {
     const tournament = await models.Tournament.findByPk(match.tournamentId);
-    const half = matchSettingsOf(tournament).halfMinutes;
+    const gameFormat = await models.GameFormat.findByPk(tournament.gameFormatId);
+    const half = settingsOf(tournament, gameFormat).halfMinutes;
     const end = new Date(
       kickoff.getTime() + (2 * half + BREAK_MINUTES + extraMinutes) * time.MINUTE,
     );
@@ -280,7 +448,7 @@ const createMatchPlayer = (ctx) => {
     return end;
   };
 
-  return { play, backdate, squadOf };
+  return { play, playLive, backdate, squadOf, settingsOf };
 };
 
 module.exports = { createMatchPlayer };

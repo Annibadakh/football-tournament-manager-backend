@@ -8,6 +8,10 @@
  * Steps share one in-memory context (ctx), so a seed always starts from an empty database.
  * Dates are relative to the moment it runs: re-run to make "live" and "upcoming" current again.
  */
+// Run in UTC like the database connection: Sequelize writes Dates in raw queries in the
+// process's local time, which would shift every backdated timestamp by the machine's offset
+process.env.TZ = "UTC";
+
 // Seeding must never email anyone (the demo addresses aren't real) or run background jobs:
 // switch off SMTP before the config loads, and replace the job queue before any service loads
 process.env.SMTP_HOST = "";
@@ -25,6 +29,7 @@ const STEPS = [
   require("./steps/04-teams"),
   require("./steps/05-payments"),
   require("./steps/06-matches"),
+  require("./steps/07-live"),
 ];
 
 const argValue = (flag) => {
