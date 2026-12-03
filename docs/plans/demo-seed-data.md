@@ -1,6 +1,6 @@
 # Demo & test seed data (plan)
 
-Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–3 done.
+Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–4 done.
 Goal: one command fills a **non-production** database with realistic Indian football data that shows **every state, mode and edge case** of Maidaan, for manual testing and demos. It's built and checked **step by step**, one module at a time.
 
 ## How it works (proposed)
@@ -47,7 +47,7 @@ Source of truth: `scripts/demo/data/tournaments.js`.
 | 11 | Deccan Champions Cup (pune) | Completed | Knockout | 11-a-side, OPEN, MEN | completed 12 days ago: every award, stream replays, in 'recently completed' |
 | 12 | Mumbai Women's 7s League (mumbai) | Completed | League | 7-a-side, OPEN, WOMEN | completed 60 days ago: outside the 30-day feed, still on profiles |
 | 13 | Nagpur U21 Futsal Cup (nagpur) | Completed | Group + knockout | 5-a-side, U21, MEN | completed group + knockout with group-winner awards |
-| 14 | Lonavala Hills 6s (lonavala) | Cancelled | League | 6-a-side, OPEN, MEN | cancelled during registration: paid teams have refunds due |
+| 14 | Lonavala Hills 6s (lonavala) | Cancelled | League | 6-a-side, OPEN, MEN | cancelled during registration: paid teams keep their receipts |
 | 15 | Kolhapur Knockout Trophy (kolhapur) | Cancelled | Knockout | 7-a-side, OPEN, MEN | cancelled after the first round had been played |
 | 16 | Goa Junior League U14 (panaji) | Registration open | League | 5-a-side, U14, MEN | kids' league open for registration in Goa |
 | 17 | Malappuram Sevens Festival (malappuram) | Ongoing | Knockout | 7-a-side, OPEN, MEN | ongoing far from Pune (all-India feed) |
@@ -66,7 +66,8 @@ Every tournament except the bare draft has grounds (1–4), a rule book (the mas
 - **Invites**: account setup, team join, staff assign × pending, accepted, expired, revoked, declined.
 
 ## Payments
-Online paid (Razorpay ids + receipt), online created but not paid, offline in **cash / UPI / bank transfer / other** (recorded by organizer, with reference), **refund due**, free tournaments with none; convenience fee shown.
+Online paid (Razorpay ids + receipt, 2.36% convenience fee), online started but not paid, online failed at checkout (reason shown, awaiting retry), offline in **cash / UPI / bank transfer / other** (recorded by the organizer, with a reference), free tournaments with none.
+**Refund due** follows the app's rule (money that arrives after the team was confirmed another way, withdrew or was removed): a withdrawn team and a removed team that paid late, and a team that paid offline and then also online. Cancelling a tournament doesn't change payments in the app, so the cancelled tournament's paid teams keep their receipts (refunds happen outside the app).
 
 ## Matches & live data
 - **Statuses**: scheduled, live, completed, cancelled, walkover, forfeit.
@@ -86,7 +87,7 @@ Online paid (Razorpay ids + receipt), online created but not paid, offline in **
 1. Framework + places + accounts & profiles: **done** (17 cities in 9 states, 24 grounds; 379 users: 18 personas, 328 pool players, 30 guests, pending + blocked)
 2. Tournaments (all rows above) + grounds + rule books + staff: **done** (21 tournaments, 27 grounds, 22 staff with their invites; pending invites use known `demo-invite-NNNN-maidaan` tokens so they open from the login sheet)
 3. Teams, squads, invites: **done** (120 teams in all 6 statuses, 969 squad members in all 5 member statuses; team-join, staff and account-setup invites in every status; plans in `scripts/demo/data/teams.js`)
-4. Payments
+4. Payments: **done** (104 payments: 60 online paid, 36 offline across all 4 modes, 3 started and 2 failed online, 3 refund due; receipts download as PDF)
 5. Fixtures + finished results + standings
 6. Live matches, events, logs, card notices
 7. Streams

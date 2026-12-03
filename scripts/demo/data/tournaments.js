@@ -308,7 +308,7 @@ const TOURNAMENTS = [
     squad: [6, 9],
     dates: { deadline: 2, start: 6, end: 7, published: -15 },
     grounds: 1,
-    note: "cancelled during registration: paid teams have refunds due",
+    note: "cancelled during registration: paid teams keep their receipts",
   },
   {
     key: "cancelledOngoing",

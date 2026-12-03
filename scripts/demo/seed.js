@@ -17,6 +17,7 @@ const STEPS = [
   require("./steps/02-accounts"),
   require("./steps/03-tournaments"),
   require("./steps/04-teams"),
+  require("./steps/05-payments"),
 ];
 
 const argValue = (flag) => {

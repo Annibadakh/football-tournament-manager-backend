@@ -1,7 +1,8 @@
 // Every demo date is relative to the moment the seed runs, in India time (IST, UTC+5:30)
 const IST_OFFSET_MINUTES = 330;
 const MINUTE = 60 * 1000;
-const DAY = 24 * 60 * MINUTE;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 const runStartedAt = new Date();
 
@@ -31,4 +32,15 @@ const birthDateForAge = (years, extraDays = 0) => {
   return today.toISOString().slice(0, 10);
 };
 
-module.exports = { runStartedAt, day, at, ago, fromNow, daysAgo, birthDateForAge, MINUTE, DAY };
+module.exports = {
+  runStartedAt,
+  day,
+  at,
+  ago,
+  fromNow,
+  daysAgo,
+  birthDateForAge,
+  MINUTE,
+  HOUR,
+  DAY,
+};
