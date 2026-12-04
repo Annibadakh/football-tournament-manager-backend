@@ -88,6 +88,10 @@ const run = async (ctx) => {
   });
   const leaving = await makePersona("leaving", "Ritika Desai", { gender: GENDER.FEMALE });
 
+  // Step 2 leaves created_at at the seed's run time: an account was created when it was verified
+  // ("member since" on admin screens), before the deletion below clears the verification date
+  await q("UPDATE users SET created_at = email_verified_at WHERE email_verified_at < created_at");
+
   // ---------- 2. deletion requests ----------
   const ACTIVE_STATUSES = [
     TOURNAMENT_STATUS.DRAFT,
@@ -302,13 +306,17 @@ const run = async (ctx) => {
   }
 
   // Staff invites and removals
+  // Staff rows carry the seed's run time; the invite that brought them in has the story's time
   const staff = await q(
-    `SELECT s.*, u.full_name FROM tournament_staff s JOIN users u ON u.id = s.user_id`,
+    `SELECT s.*, u.full_name,
+       (SELECT MIN(i.created_at) FROM invites i
+        WHERE JSON_EXTRACT(i.payload, '$.staffId') = s.id) invited_at
+     FROM tournament_staff s JOIN users u ON u.id = s.user_id`,
   );
   for (const s of staff) {
     const t = byId[s.tournament_id];
     add(
-      s.created_at,
+      s.invited_at ?? s.created_at,
       s.invited_by ?? t.organizer_id,
       AUDIT_ACTION.STAFF_INVITED,
       AUDIT_ENTITY.STAFF,
