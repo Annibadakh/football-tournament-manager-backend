@@ -39,7 +39,8 @@ const authenticateSocket = async (socket, next) => {
   try {
     const payload = tokenService.verifyAccessToken(token);
     const user = await userRepository.findUserByUuid(payload.sub);
-    if (!user || user.accountStatus === ACCOUNT_STATUS.BLOCKED) throw new Error("not allowed");
+    if (!user || [ACCOUNT_STATUS.BLOCKED, ACCOUNT_STATUS.DELETED].includes(user.accountStatus))
+      throw new Error("not allowed");
     socket.data.user = user;
     return next();
   } catch {

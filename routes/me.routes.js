@@ -12,6 +12,8 @@ const { ACCOUNT_ROLE } = require("../constants/user.constants");
 const { authenticate, authorize, requireVerified } = require("../middlewares/auth.middleware");
 const { validate } = require("../middlewares/validate.middleware");
 const schemas = require("../validations/user.schema");
+const accountController = require("../controllers/account.controller");
+const accountSchemas = require("../validations/account.schema");
 
 const router = express.Router();
 
@@ -35,6 +37,22 @@ router.patch(
   validate({ body: schemas.changePasswordSchema }),
   meController.changeMyPassword,
 );
+
+// Consent to the current privacy policy + terms (asked again when they change)
+router.put(
+  "/terms-acceptance",
+  validate({ body: accountSchemas.acceptTermsSchema }),
+  accountController.acceptTerms,
+);
+
+// Account deletion: the member asks, an admin decides
+router.get("/deletion-request", accountController.getMyDeletionRequest);
+router.post(
+  "/deletion-request",
+  validate({ body: accountSchemas.createDeletionRequestSchema }),
+  accountController.createMyDeletionRequest,
+);
+router.delete("/deletion-request", accountController.cancelMyDeletionRequest);
 
 // Optional email groups (security and invite emails are always sent)
 router.get("/notification-settings", notificationController.getSettings);

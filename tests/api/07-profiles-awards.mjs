@@ -3,6 +3,7 @@ import path from "node:path";
 // Phase 7 profiles, stats, awards, directory and PDF exports end-to-end checks
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { signIn } from "./lib/signIn.mjs";
 const backend = createRequire(new URL("../../package.json", import.meta.url));
 const { Team, TeamMember, User, sequelize } = backend("./models");
 const API = process.env.API_URL ?? "http://localhost:5055/api/v1";
@@ -32,8 +33,7 @@ const raw = async (path) => {
     bytes: Buffer.from(await res.arrayBuffer()),
   };
 };
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
+const login = async (email, password) => (await signIn(email, password)).body.data.accessToken;
 const run = Date.now().toString().slice(-6);
 const tag = run.replace(/\d/g, (d) => "abcdefghij"[d]);
 let phoneSeq = 100;
@@ -41,7 +41,7 @@ const makePlayer = async (first, positions, extra = {}) => {
   const fullName = `${first} ${tag[0].toUpperCase()}${tag.slice(1)}`;
   const email = `${first.toLowerCase()}${run}@maidaan.test`;
   const r = await call("POST", "/auth/register", {
-    body: { fullName, email, password: "Pass1234" },
+    body: { acceptTerms: true, fullName, email, password: "Pass1234" },
   });
   await sleep(250);
   const otp = [

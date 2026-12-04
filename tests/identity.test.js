@@ -19,11 +19,13 @@ describe("validation schemas", () => {
       fullName: " Aniket ",
       email: " Aniket@Example.COM ",
       password: "Pass1234",
+      acceptTerms: true,
     });
     expect(ok.data).toEqual({
       fullName: "Aniket",
       email: "aniket@example.com",
       password: "Pass1234",
+      acceptTerms: true,
     });
 
     const weak = registerSchema.safeParse({

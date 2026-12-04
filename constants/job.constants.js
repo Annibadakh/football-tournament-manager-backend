@@ -52,6 +52,9 @@ const RETENTION_DAYS = Object.freeze({
   OTPS: 7,
   INVITES: 90,
   NOTIFICATIONS: 90,
+  // Expired "remember this device" entries
+  TRUSTED_DEVICES: 0,
+  AUDIT_LOGS: 730,
 });
 
 // Lower number = picked first (BullMQ priority)

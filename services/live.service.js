@@ -1,5 +1,7 @@
 // Live scoring: clock, events, undo, results, knockout advancement and match reads
 const { sequelize } = require("../models");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const liveRepository = require("../repositories/live.repository");
 const matchRepository = require("../repositories/match.repository");
 const userRepository = require("../repositories/user.repository");
@@ -384,6 +386,23 @@ const declareResult = async (actor, matchUuid, { decidedBy, winnerTeamId, potmPl
   return getMatchDetail(actor, matchUuid);
 };
 
+const matchLabel = (match) => `${match.homeTeam?.name ?? "TBD"} v ${match.awayTeam?.name ?? "TBD"}`;
+
+// Results declared by scorers are in the match log; manager decisions also go to the audit log
+const auditMatch = (actor, action, match, summary, { transaction, details } = {}) =>
+  auditService.recordAction(
+    {
+      actor,
+      action,
+      entityType: AUDIT_ENTITY.MATCH,
+      entityUuid: match.uuid,
+      tournamentId: match.tournamentId,
+      summary,
+      details,
+    },
+    { transaction },
+  );
+
 const awardMatch = async (actor, matchUuid, { type, winnerTeamId }) => {
   const { match, tournament } = await loadForManager(actor, matchUuid);
   if (![MATCH_STATUS.SCHEDULED, MATCH_STATUS.LIVE].includes(match.status))
@@ -424,6 +443,13 @@ const awardMatch = async (actor, matchUuid, { type, winnerTeamId }) => {
       { type, winner: match[`${side}Team`].name },
       { transaction },
     );
+    await auditMatch(
+      actor,
+      AUDIT_ACTION.MATCH_AWARDED,
+      match,
+      `Awarded ${matchLabel(match)} to ${match[`${side}Team`].name} (${type})`,
+      { transaction },
+    );
   });
   await matchEvent(MATCH_EVENT.RESULT_DECLARED, match.id, actor.id);
   return getMatchDetail(actor, matchUuid);
@@ -443,6 +469,9 @@ const cancelMatch = async (actor, matchUuid) => {
       {},
       { transaction },
     );
+    await auditMatch(actor, AUDIT_ACTION.MATCH_CANCELLED, match, `Cancelled ${matchLabel(match)}`, {
+      transaction,
+    });
   });
   await matchEvent(MATCH_EVENT.CANCELLED, match.id, actor.id);
   return getMatchDetail(actor, matchUuid);
@@ -568,6 +597,13 @@ const reopenResult = async (actor, matchUuid, { reason }) => {
         previousScore: previous.score,
       },
       { transaction },
+    );
+    await auditMatch(
+      actor,
+      AUDIT_ACTION.RESULT_REOPENED,
+      match,
+      `Reopened the result of ${matchLabel(match)} (was ${previous.score})`,
+      { transaction, details: { reason, previousStatus: previous.status } },
     );
   });
   await matchEvent(MATCH_EVENT.RESULT_REOPENED, match.id, actor.id);

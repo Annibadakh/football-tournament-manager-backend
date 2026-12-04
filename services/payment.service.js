@@ -1,4 +1,6 @@
 const { sequelize } = require("../models");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const config = require("../config/env");
 const logger = require("../config/logger");
 const paymentRepository = require("../repositories/payment.repository");
@@ -310,6 +312,18 @@ const recordOfflinePayment = async (actor, teamUuid, { amount, mode, reference }
       { transaction },
     );
     await settlePayment(payment, {}, actor, { transaction });
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.OFFLINE_PAYMENT_RECORDED,
+        entityType: AUDIT_ENTITY.PAYMENT,
+        entityUuid: payment.uuid,
+        tournamentId: team.tournamentId,
+        summary: `Recorded an offline payment of ₹${toRupees(toPaise(amount))} for ${team.name}`,
+        details: { mode, reference: reference || null },
+      },
+      { transaction },
+    );
   });
   return teamService.getTeamForViewer(actor, teamUuid);
 };

@@ -12,6 +12,7 @@ const { registerCacheInvalidation } = require("./services/cacheInvalidation.serv
 const { apiLimiter } = require("./middlewares/rateLimit.middleware");
 const { notFoundHandler, errorHandler } = require("./middlewares/error.middleware");
 const { REQUEST_BODY_LIMIT, API_PREFIX } = require("./constants/common.constants");
+const { runWithRequestStore } = require("./utils/requestStore");
 
 // Clears tournament and live caches whenever their data changes
 registerCacheInvalidation();
@@ -25,7 +26,7 @@ app.use(
   pinoHttp({
     logger,
     // Live polls and health checks would flood the logs; errors are still logged by the error handler
-    autoLogging: { ignore: (req) => /\/live(\?|$)|\/health$/.test(req.url) },
+    autoLogging: { ignore: (req) => /\/live(\?|$)|\/health(\/live)?$/.test(req.url) },
     genReqId: (req, res) => {
       const requestId = req.headers["x-request-id"] || crypto.randomUUID();
       res.setHeader("X-Request-Id", requestId);
@@ -33,6 +34,9 @@ app.use(
     },
   }),
 );
+
+// Request id + IP for logs, audit entries and the jobs this request queues
+app.use((req, res, next) => runWithRequestStore({ requestId: req.id, ipAddress: req.ip }, next));
 
 // Allow images served from this API to be embedded by the frontend origin
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));

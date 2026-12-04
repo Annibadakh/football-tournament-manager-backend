@@ -1,7 +1,10 @@
 const { sequelize } = require("../models");
 const userRepository = require("../repositories/user.repository");
 const positionRepository = require("../repositories/position.repository");
+const trustedDeviceRepository = require("../repositories/trustedDevice.repository");
 const inviteService = require("./invite.service");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const storageService = require("./storage.service");
 const tokenService = require("./token.service");
 const uploadService = require("./upload.service");
@@ -12,8 +15,10 @@ const ApiError = require("../utils/ApiError");
 const { buildPagination, buildPaginationMeta } = require("../utils/pagination");
 const {
   ACCOUNT_ROLE,
+  ACCOUNT_ROLE_LABEL,
   ACCOUNT_STATUS,
   CREATABLE_ROLES_BY_ROLE,
+  TERMS_VERSION,
 } = require("../constants/user.constants");
 const { UPLOAD_PURPOSE } = require("../constants/upload.constants");
 
@@ -42,6 +47,8 @@ const presentUser = async (user) => {
     bio: user.bio,
     photoUrl: await storageService.getReadUrl(user.photoKey),
     positions,
+    // False until the current privacy policy + terms are accepted (the app shows them first)
+    hasAcceptedTerms: user.termsVersion === TERMS_VERSION,
     createdAt: user.createdAt,
   };
 };
@@ -95,6 +102,14 @@ const replaceMyPositions = async (user, positions) => {
   return getMyProfile(user.id);
 };
 
+const acceptLatestTerms = async (user) => {
+  await userRepository.updateUser(user, {
+    termsAcceptedAt: new Date(),
+    termsVersion: TERMS_VERSION,
+  });
+  return getMyProfile(user.id);
+};
+
 // Signs out every device, then returns a fresh session for the current one
 const changeMyPassword = async (user, { currentPassword, newPassword }, context) => {
   const userWithPassword = await userRepository.findUserByIdWithPassword(user.id);
@@ -107,6 +122,7 @@ const changeMyPassword = async (user, { currentPassword, newPassword }, context)
   await sequelize.transaction(async (transaction) => {
     await userRepository.updateUser(userWithPassword, { passwordHash }, { transaction });
     await tokenService.revokeAllSessions(user.id, { transaction });
+    await trustedDeviceRepository.deleteUserTrustedDevices(user.id, { transaction });
   });
   return tokenService.createSession(user, context);
 };
@@ -149,6 +165,17 @@ const createStaffUser = async (actor, { fullName, email, accountRole }) => {
       { transaction },
     );
     const url = await inviteService.createAccountSetupInvite(createdUser, actor, { transaction });
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.USER_CREATED,
+        entityType: AUDIT_ENTITY.USER,
+        entityUuid: createdUser.uuid,
+        summary: `Created ${ACCOUNT_ROLE_LABEL[accountRole]} account for ${fullName}`,
+        details: { accountRole },
+      },
+      { transaction },
+    );
     return { user: createdUser, inviteUrl: url };
   });
 
@@ -175,6 +202,16 @@ const updateUserBlockStatus = async (actor, userUuid, { isBlocked }) => {
       { transaction },
     );
     if (isBlocked) await tokenService.revokeAllSessions(target.id, { transaction });
+    await auditService.recordAction(
+      {
+        actor,
+        action: isBlocked ? AUDIT_ACTION.USER_BLOCKED : AUDIT_ACTION.USER_UNBLOCKED,
+        entityType: AUDIT_ENTITY.USER,
+        entityUuid: target.uuid,
+        summary: `${isBlocked ? "Blocked" : "Unblocked"} ${target.fullName}`,
+      },
+      { transaction },
+    );
   });
   return presentUserListItem(target);
 };
@@ -233,6 +270,7 @@ const findOrCreateGuest = async ({ fullName, email }, actor, { transaction } = {
 module.exports = {
   presentUser,
   getMyProfile,
+  acceptLatestTerms,
   updateMyProfile,
   replaceMyPositions,
   changeMyPassword,

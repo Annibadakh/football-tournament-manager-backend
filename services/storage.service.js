@@ -9,11 +9,16 @@ const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 const config = require("../config/env");
 const logger = require("../config/logger");
 const ApiError = require("../utils/ApiError");
-const { ERROR_CODES, HTTP_STATUS } = require("../constants/common.constants");
+const { ERROR_CODES, EXTERNAL_TIMEOUT_MS, HTTP_STATUS } = require("../constants/common.constants");
 
 // Credentials come from the standard AWS env vars or the host's IAM role
+// The SDK retries failed calls 3 times with backoff; timeouts stop a call from hanging
 const s3 = new S3Client({
   region: config.storage.region,
+  requestHandler: {
+    connectionTimeout: EXTERNAL_TIMEOUT_MS.STORAGE_CONNECT,
+    requestTimeout: EXTERNAL_TIMEOUT_MS.STORAGE_REQUEST,
+  },
   ...(config.storage.endpoint && { endpoint: config.storage.endpoint, forcePathStyle: true }),
 });
 

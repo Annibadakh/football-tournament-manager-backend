@@ -1,5 +1,6 @@
 // Phase 3 teams/squads/staff API end-to-end checks
 import fs from "node:fs";
+import { signIn } from "./lib/signIn.mjs";
 const API = process.env.API_URL ?? "http://localhost:5055/api/v1";
 const LOG = process.env.API_LOG ?? "/tmp/maidaan-api.log";
 const results = [];
@@ -33,8 +34,7 @@ const findAcrossPages = async (path, id, options = {}) => {
 };
 
 const j = (x) => JSON.stringify(x).slice(0, 350);
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
+const login = async (email, password) => (await signIn(email, password)).body.data.accessToken;
 const run = Date.now().toString().slice(-7);
 let phoneSeq = 0;
 const nextPhone = () => `7${run}${String(phoneSeq++).padStart(2, "0")}`.slice(0, 10);
@@ -43,7 +43,7 @@ const nextPhone = () => `7${run}${String(phoneSeq++).padStart(2, "0")}`.slice(0,
 const makePlayer = async (name, positionIds) => {
   const email = `${name.toLowerCase().replace(/\s/g, "")}${run}@maidaan.test`;
   const r = await call("POST", "/auth/register", {
-    body: { fullName: name, email, password: "Pass1234" },
+    body: { acceptTerms: true, fullName: name, email, password: "Pass1234" },
   });
   const token = r.body.data.accessToken;
   await sleep(200);
@@ -349,9 +349,12 @@ check(
   j(r.body),
 );
 r = await call("POST", `/invites/${guestToken}/acceptance`, { body: {} });
-check("guest must set password + phone", r.status === 400 && r.body.errors.length === 2);
+check(
+  "guest must set password + phone + accept terms",
+  r.status === 400 && r.body.errors.length === 3,
+);
 r = await call("POST", `/invites/${guestToken}/acceptance`, {
-  body: { password: "Guest1234", phone: nextPhone() },
+  body: { acceptTerms: true, password: "Guest1234", phone: nextPhone() },
 });
 check(
   "guest accepts: account verified + logged in",

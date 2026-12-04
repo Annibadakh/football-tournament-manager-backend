@@ -1,4 +1,6 @@
 const crypto = require("crypto");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const { Op } = require("sequelize");
 const { sequelize } = require("../models");
 const tournamentRepository = require("../repositories/tournament.repository");
@@ -134,6 +136,18 @@ const createTournament = async (actor, { name, organizerId, cityPlaceId, isStrea
       masterRules.map((rule) => ({ ruleId: rule.id })),
       { transaction },
     );
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.TOURNAMENT_CREATED,
+        entityType: AUDIT_ENTITY.TOURNAMENT,
+        entityUuid: created.uuid,
+        tournamentId: created.id,
+        summary: `Created tournament ${name}`,
+        details: { isStreamingEnabled },
+      },
+      { transaction },
+    );
     return created;
   });
   return presentTournament(await tournamentRepository.findTournamentById(tournament.id));
@@ -254,6 +268,18 @@ const updateTournament = async (actor, identifier, changes) => {
       { ...resolved, updatedBy: actor.id },
       { transaction },
     );
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.TOURNAMENT_UPDATED,
+        entityType: AUDIT_ENTITY.TOURNAMENT,
+        entityUuid: tournament.uuid,
+        tournamentId: tournament.id,
+        summary: `Edited ${tournament.name}: ${Object.keys(changes).join(", ")}`,
+        details: { fields: Object.keys(changes) },
+      },
+      { transaction },
+    );
   });
 
   await Promise.all(oldImageKeys.map((key) => storageService.deleteObjectQuietly(key)));
@@ -291,6 +317,7 @@ const changeTournamentStatus = async (actor, identifier, { status }) => {
   // publishedAt records the first time the tournament went public
   const publishedAt =
     tournament.publishedAt ?? (PUBLIC_STATUSES.includes(status) ? new Date() : null);
+  const previousStatus = tournament.status;
   await tournamentRepository.updateTournament(tournament, {
     status,
     publishedAt,
@@ -301,6 +328,15 @@ const changeTournamentStatus = async (actor, identifier, { status }) => {
     await awardService.recalculateAutomaticAwards(tournament, actor.id);
   if (status === TOURNAMENT_STATUS.CANCELLED)
     await tournamentEvent(TOURNAMENT_EVENT.CANCELLED, tournament.id, actor.id);
+  await auditService.recordAction({
+    actor,
+    action: AUDIT_ACTION.TOURNAMENT_STATUS_CHANGED,
+    entityType: AUDIT_ENTITY.TOURNAMENT,
+    entityUuid: tournament.uuid,
+    tournamentId: tournament.id,
+    summary: `Changed the status of ${tournament.name}`,
+    details: { from: previousStatus, to: status },
+  });
   return presentTournament(await tournamentRepository.findTournamentById(tournament.id));
 };
 

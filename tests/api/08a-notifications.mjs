@@ -1,6 +1,7 @@
 // Phase 8A: notifications, email queue, preferences, Socket.IO push, kick-off reminders
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { signIn } from "./lib/signIn.mjs";
 const backend = createRequire(new URL("../../package.json", import.meta.url));
 const { io } = backend("socket.io-client");
 const { Team, User, sequelize } = backend("./models");
@@ -26,8 +27,7 @@ const call = async (method, path, { body, token } = {}) => {
   });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
+const login = async (email, password) => (await signIn(email, password)).body.data.accessToken;
 const logText = () => strip(fs.readFileSync(LOG, "utf8"));
 const logStart = logText().length;
 // Emails written to the log (SMTP not configured locally), since this run started
@@ -44,7 +44,7 @@ const makePlayer = async (first, positions = [4]) => {
   const fullName = `${first} ${tag[0].toUpperCase()}${tag.slice(1)}`;
   const email = `${first.toLowerCase()}${run}@maidaan.test`;
   const r = await call("POST", "/auth/register", {
-    body: { fullName, email, password: "Pass1234" },
+    body: { acceptTerms: true, fullName, email, password: "Pass1234" },
   });
   let otp;
   for (let i = 0; i < 40 && !otp; i++) {

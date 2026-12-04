@@ -1,4 +1,5 @@
 // Phase 2 tournaments API end-to-end checks (MySQL + S3 emulator + dev sample places)
+import { signIn } from "./lib/signIn.mjs";
 const API = process.env.API_URL ?? "http://localhost:5055/api/v1";
 const results = [];
 const check = (name, cond, detail = "") =>
@@ -14,8 +15,7 @@ const call = async (method, path, { body, token } = {}) => {
   });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data;
+const login = async (email, password) => (await signIn(email, password)).body.data;
 
 // Same names can repeat across test runs: look through every result page, as a user would
 const findAcrossPages = async (path, id, options = {}) => {

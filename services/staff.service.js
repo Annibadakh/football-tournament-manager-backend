@@ -1,4 +1,6 @@
 const { sequelize } = require("../models");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const staffRepository = require("../repositories/staff.repository");
 const inviteRepository = require("../repositories/invite.repository");
 const inviteService = require("./invite.service");
@@ -70,6 +72,17 @@ const inviteStaff = async (actor, tournamentId, { staffRole, person }) => {
       { type: INVITE_TYPE.STAFF_ASSIGN, user, inviter: actor, payload: { staffId: staff.id } },
       { transaction },
     );
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.STAFF_INVITED,
+        entityType: AUDIT_ENTITY.STAFF,
+        entityUuid: staff.uuid,
+        tournamentId: tournament.id,
+        summary: `Invited ${user.fullName} as ${STAFF_ROLE_LABEL[staffRole].toLowerCase()} for ${tournament.name}`,
+      },
+      { transaction },
+    );
     return { staffId: staff.id, url: invite.url, invitee: user };
   });
 
@@ -109,6 +122,17 @@ const removeStaff = async (actor, tournamentId, staffUuid) => {
       INVITE_TYPE.STAFF_ASSIGN,
       "staffId",
       [staff.id],
+      { transaction },
+    );
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.STAFF_REMOVED,
+        entityType: AUDIT_ENTITY.STAFF,
+        entityUuid: staff.uuid,
+        tournamentId: tournament.id,
+        summary: `Removed ${staff.user?.fullName ?? "a staff member"} (${STAFF_ROLE_LABEL[staff.staffRole].toLowerCase()}) from ${tournament.name}`,
+      },
       { transaction },
     );
   });

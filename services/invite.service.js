@@ -9,7 +9,11 @@ const ApiError = require("../utils/ApiError");
 const { generateToken, sha256 } = require("../utils/crypto");
 const { hashPassword, assertPhoneAvailable } = require("./password.service");
 const { INVITE_STATUS, INVITE_TTL_DAYS, INVITE_TYPE } = require("../constants/invite.constants");
-const { ACCOUNT_ROLE_LABEL, ACCOUNT_STATUS } = require("../constants/user.constants");
+const {
+  ACCOUNT_ROLE_LABEL,
+  ACCOUNT_STATUS,
+  TERMS_VERSION,
+} = require("../constants/user.constants");
 const { ERROR_CODES, HTTP_STATUS } = require("../constants/common.constants");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -117,15 +121,23 @@ const markAccepted = (invite, { transaction }) =>
     { transaction },
   );
 
-const accountSetupErrors = ({ password, phone }) =>
+const accountSetupErrors = ({ password, phone, acceptTerms }) =>
   [
     !password && { field: "password", message: "Set a password to activate your account" },
     !phone && { field: "phone", message: "Mobile number is required" },
+    acceptTerms !== true && {
+      field: "acceptTerms",
+      message: "Please accept the Privacy Policy and Terms to continue",
+    },
   ].filter(Boolean);
 
 // Guests: the link proves email ownership, so accepting also verifies and activates the account
-const acceptWithAccountSetup = async (token, { fullName, password, phone }, context) => {
-  const errors = accountSetupErrors({ password, phone });
+const acceptWithAccountSetup = async (
+  token,
+  { fullName, password, phone, acceptTerms },
+  context,
+) => {
+  const errors = accountSetupErrors({ password, phone, acceptTerms });
   if (errors.length) throw ApiError.badRequest("Complete your account details", errors);
   const passwordHash = await hashPassword(password);
 
@@ -141,6 +153,8 @@ const acceptWithAccountSetup = async (token, { fullName, password, phone }, cont
         phone,
         emailVerifiedAt: new Date(),
         accountStatus: ACCOUNT_STATUS.VERIFIED,
+        termsAcceptedAt: new Date(),
+        termsVersion: TERMS_VERSION,
       },
       { transaction },
     );
@@ -183,6 +197,8 @@ const acceptInviteByToken = async (token, body, context, viewer) => {
   const invite = await findUsableInvite(token);
   if (invite.user.accountStatus === ACCOUNT_STATUS.BLOCKED)
     throw ApiError.forbidden("This account has been blocked");
+  if (invite.user.accountStatus === ACCOUNT_STATUS.DELETED)
+    throw ApiError.notFound("This invitation is no longer valid");
   if (invite.type === INVITE_TYPE.ACCOUNT_SETUP || needsAccountSetup(invite.user)) {
     return acceptWithAccountSetup(token, body, context);
   }

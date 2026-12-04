@@ -1,11 +1,12 @@
 // Creates the two accounts the API suites log in with (idempotent). Test databases only.
+// Both roles sign in with an emailed second-step code: the suites read it from the API log.
 import { createRequire } from "node:module";
 
 const backend = createRequire(new URL("../../package.json", import.meta.url));
 const config = backend("./config/env");
 const { User, sequelize } = backend("./models");
 const { hashPassword } = backend("./services/password.service");
-const { ACCOUNT_ROLE, ACCOUNT_STATUS } = backend("./constants/user.constants");
+const { ACCOUNT_ROLE, ACCOUNT_STATUS, TERMS_VERSION } = backend("./constants/user.constants");
 
 if (config.isProduction) {
   console.error("Refusing to create test accounts in production");
@@ -37,6 +38,8 @@ for (const { password, ...account } of ACCOUNTS) {
     passwordHash: await hashPassword(password),
     accountStatus: ACCOUNT_STATUS.VERIFIED,
     emailVerifiedAt: new Date(),
+    termsAcceptedAt: new Date(),
+    termsVersion: TERMS_VERSION,
   });
   console.log(`created ${account.email}`);
 }

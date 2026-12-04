@@ -1,6 +1,7 @@
 // Phase 8B: caches, live push over Socket.IO, Redis rate limits, image links, search, cleanup
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { signIn } from "./lib/signIn.mjs";
 const backend = createRequire(new URL("../../package.json", import.meta.url));
 const { io } = backend("socket.io-client");
 const { Team, TeamMember, User, AuthOtp, RefreshToken, Invite, Notification, sequelize } =
@@ -28,15 +29,14 @@ const call = async (method, path, { body, token } = {}) => {
   });
   return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
 };
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
+const login = async (email, password) => (await signIn(email, password)).body.data.accessToken;
 const run = Date.now().toString().slice(-6);
 const tag = run.replace(/\d/g, (d) => "abcdefghij"[d]);
 let phoneSeq = 300;
 const makePlayer = async (first, positions = [4]) => {
   const email = `${first.toLowerCase()}${run}@maidaan.test`;
   const r = await call("POST", "/auth/register", {
-    body: { fullName: `${first} ${tag}`, email, password: "Pass1234" },
+    body: { acceptTerms: true, fullName: `${first} ${tag}`, email, password: "Pass1234" },
   });
   let otp;
   for (let i = 0; i < 40 && !otp; i++) {

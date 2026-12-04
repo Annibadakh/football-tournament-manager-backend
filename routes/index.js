@@ -23,6 +23,7 @@ const tournamentRoutes = require("./tournament.routes");
 const tournamentController = require("../controllers/tournament.controller");
 const uploadRoutes = require("./upload.routes");
 const userRoutes = require("./user.routes");
+const { auditLogRouter, deletionRequestRouter } = require("./account.routes");
 
 // Every module router is mounted here under /api/v1
 const router = express.Router();
@@ -32,6 +33,8 @@ router.use("/auth", authRoutes);
 router.use("/me", meRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/users", userRoutes);
+router.use("/account-deletion-requests", deletionRequestRouter);
+router.use("/audit-logs", auditLogRouter);
 router.use("/invites", inviteRoutes);
 router.use("/positions", positionRoutes);
 router.use("/uploads", uploadRoutes);

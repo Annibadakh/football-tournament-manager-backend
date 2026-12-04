@@ -3,10 +3,12 @@ const logger = require("../config/logger");
 const userRepository = require("../repositories/user.repository");
 const otpService = require("./otp.service");
 const tokenService = require("./token.service");
+const loginProtection = require("./loginProtection.service");
+const twoFactorService = require("./twoFactor.service");
 const { hashPassword, verifyPassword, assertPhoneAvailable } = require("./password.service");
 const ApiError = require("../utils/ApiError");
 const { OTP_PURPOSE } = require("../constants/auth.constants");
-const { ACCOUNT_ROLE, ACCOUNT_STATUS } = require("../constants/user.constants");
+const { ACCOUNT_ROLE, ACCOUNT_STATUS, TERMS_VERSION } = require("../constants/user.constants");
 
 const INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
 
@@ -29,6 +31,9 @@ const sendVerificationOtpSafely = async (user) => {
   }
 };
 
+// Consent is recorded with the version the person saw (DPDP Act)
+const termsAcceptance = () => ({ termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION });
+
 const register = async ({ fullName, email, password }, context) => {
   const existing = await userRepository.findUserByEmail(email);
   if (existing && !isClaimableBySignup(existing)) throw emailTakenError();
@@ -38,6 +43,7 @@ const register = async ({ fullName, email, password }, context) => {
     fullName,
     passwordHash,
     accountStatus: ACCOUNT_STATUS.PENDING_VERIFICATION,
+    ...termsAcceptance(),
   };
 
   const user = existing
@@ -53,17 +59,38 @@ const register = async ({ fullName, email, password }, context) => {
   return { user, session };
 };
 
-const login = async ({ email, password }, context) => {
+/**
+ * Password step. Admin roles then need an emailed code unless this device was remembered;
+ * in that case the result is a challenge instead of a session.
+ */
+const login = async ({ email, password, deviceToken }, context) => {
   const user = await userRepository.findUserByEmail(email, { withPassword: true });
+  loginProtection.assertNotLocked(user);
   const isPasswordValid = await verifyPassword(password, user?.passwordHash);
-  if (!user || !user.passwordHash || !isPasswordValid)
+  if (!user || !user.passwordHash) throw ApiError.unauthorized(INVALID_CREDENTIALS_MESSAGE);
+  if (!isPasswordValid) {
+    const lockedNow = await loginProtection.recordFailedLogin(user);
+    if (lockedNow) loginProtection.assertNotLocked(await userRepository.findUserById(user.id));
     throw ApiError.unauthorized(INVALID_CREDENTIALS_MESSAGE);
+  }
   if (user.accountStatus === ACCOUNT_STATUS.BLOCKED) {
     throw ApiError.forbidden("Your account has been blocked. Please contact support.");
   }
+  await loginProtection.clearFailedLogins(user);
+
+  const needsSecondStep =
+    twoFactorService.requiresTwoFactor(user) &&
+    !(await twoFactorService.isTrustedDevice(user, deviceToken));
+  if (needsSecondStep) return { challenge: await twoFactorService.startChallenge(user) };
 
   const session = await tokenService.createSession(user, context);
   return { user, session };
+};
+
+const completeTwoFactorLogin = async (body, context) => {
+  const { user, deviceToken } = await twoFactorService.completeChallenge(body, context);
+  const session = await tokenService.createSession(user, context);
+  return { user, session, deviceToken };
 };
 
 const assertNotVerified = (user) => {
@@ -111,14 +138,18 @@ const resetPassword = async ({ email, otp, newPassword }) => {
   await sequelize.transaction(async (transaction) => {
     await otpService.verifyOtp(user, OTP_PURPOSE.PASSWORD_RESET, otp, { transaction });
     await userRepository.updateUser(user, { passwordHash }, { transaction });
-    // A reset means the old password may be compromised: sign out every device
+    await loginProtection.clearFailedLogins(user, { transaction });
+    // A reset means the old password may be compromised: sign out and forget every device
     await tokenService.revokeAllSessions(user.id, { transaction });
+    await twoFactorService.forgetDevices(user.id, { transaction });
   });
 };
 
 module.exports = {
   register,
   login,
+  completeTwoFactorLogin,
+  termsAcceptance,
   sendEmailVerificationOtp,
   verifyEmail,
   requestPasswordReset,

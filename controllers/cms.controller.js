@@ -40,7 +40,7 @@ const updateItem = async (req, res) =>
   });
 
 const deleteItem = async (req, res) => {
-  await cmsService.deleteItem(req.validated.params.itemId);
+  await cmsService.deleteItem(req.user, req.validated.params.itemId);
   return sendSuccess(res, { message: "Item deleted" });
 };
 

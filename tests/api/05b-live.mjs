@@ -1,6 +1,7 @@
 // Phase 5B live scoring API end-to-end checks (run from the backend folder)
 import fs from "node:fs";
 import { createRequire } from "node:module";
+import { signIn } from "./lib/signIn.mjs";
 const backend = createRequire(new URL("../../package.json", import.meta.url));
 const { Team, TeamMember, TournamentStaff, User, sequelize } = backend("./models");
 
@@ -22,13 +23,12 @@ const call = async (method, path, { body, token } = {}) => {
   });
   return { status: res.status, body: await res.json().catch(() => null) };
 };
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
+const login = async (email, password) => (await signIn(email, password)).body.data.accessToken;
 const run = Date.now().toString().slice(-6);
 const makePlayer = async (name) => {
   const email = `${name.toLowerCase().replace(/\s/g, "")}${run}@maidaan.test`;
   const r = await call("POST", "/auth/register", {
-    body: { fullName: name, email, password: "Pass1234" },
+    body: { acceptTerms: true, fullName: name, email, password: "Pass1234" },
   });
   const token = r.body.data.accessToken;
   await sleep(250);

@@ -12,7 +12,33 @@ const ACCOUNT_STATUS = Object.freeze({
   PENDING_VERIFICATION: 2,
   VERIFIED: 3,
   BLOCKED: 4,
+  // Personal data removed after an approved deletion request; sports records stay
+  DELETED: 5,
 });
+
+// Roles that sign in with password + emailed code
+const TWO_FACTOR_ROLES = Object.freeze([
+  ACCOUNT_ROLE.SUPERADMIN,
+  ACCOUNT_ROLE.ADMIN,
+  ACCOUNT_ROLE.ORGANIZER,
+]);
+
+// Bump when the privacy policy or terms change: signed-in users must accept again
+const TERMS_VERSION = 1;
+
+const DELETED_USER = Object.freeze({
+  FULL_NAME: "Deleted player",
+  EMAIL_DOMAIN: "deleted.maidaan.invalid",
+});
+
+const DELETION_REQUEST_STATUS = Object.freeze({
+  PENDING: 1,
+  COMPLETED: 2,
+  REJECTED: 3,
+  CANCELLED: 4,
+});
+
+const DELETION_REQUEST_RULES = Object.freeze({ REASON_MAX: 500, NOTE_MAX: 500 });
 
 const ACCOUNT_ROLE_LABEL = Object.freeze({
   [ACCOUNT_ROLE.SUPERADMIN]: "Super Admin",
@@ -51,5 +77,10 @@ module.exports = {
   ACCOUNT_STATUS,
   GENDER,
   CREATABLE_ROLES_BY_ROLE,
+  TWO_FACTOR_ROLES,
+  TERMS_VERSION,
+  DELETED_USER,
+  DELETION_REQUEST_STATUS,
+  DELETION_REQUEST_RULES,
   USER_RULES,
 };

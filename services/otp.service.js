@@ -10,6 +10,7 @@ const { ERROR_CODES, HTTP_STATUS } = require("../constants/common.constants");
 const TEMPLATE_BY_PURPOSE = {
   [OTP_PURPOSE.EMAIL_VERIFY]: emailTemplates.emailVerificationOtp,
   [OTP_PURPOSE.PASSWORD_RESET]: emailTemplates.passwordResetOtp,
+  [OTP_PURPOSE.LOGIN_TWO_FACTOR]: emailTemplates.loginTwoFactorOtp,
 };
 
 // Bound to user + purpose and peppered with the server secret, so a leaked hash is useless elsewhere
@@ -71,4 +72,12 @@ const verifyOtp = async (user, purpose, code, { transaction } = {}) => {
   await otpRepository.markOtpConsumed(otp, { transaction });
 };
 
-module.exports = { issueOtp, verifyOtp };
+// True when an unused code was sent within the resend cooldown (reuse it instead of sending again)
+const hasRecentOpenOtp = async (user, purpose) => {
+  const latestOtp = await otpRepository.findLatestOtp(user.id, purpose);
+  if (!latestOtp || latestOtp.consumedAt || latestOtp.expiresAt < new Date()) return false;
+  const secondsSinceSent = (Date.now() - latestOtp.createdAt.getTime()) / 1000;
+  return secondsSinceSent < OTP_RULES.RESEND_COOLDOWN_SECONDS;
+};
+
+module.exports = { issueOtp, verifyOtp, hasRecentOpenOtp };

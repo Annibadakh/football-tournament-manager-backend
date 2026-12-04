@@ -4,6 +4,10 @@ const logger = require("../config/logger");
 const { reportError } = require("../config/sentry");
 const { createRedisConnection } = require("../config/redis");
 const { QUEUE, QUEUE_DEFAULTS } = require("../constants/job.constants");
+const { getRequestStore, runWithRequestStore } = require("../utils/requestStore");
+
+// The request that queued a job travels with it, so worker logs and errors can be traced back
+const REQUEST_ID_KEY = "_requestId";
 
 // One small job layer for the whole app:
 //   addJob(queue, name, data, options) → runs handlers[queue][name](data) in a worker.
@@ -27,7 +31,8 @@ const registerHandler = (queueName, jobName, handler) => {
 const runHandler = async (queueName, jobName, data) => {
   const handler = handlers[queueName]?.[jobName];
   if (!handler) throw new Error(`No handler for job ${queueName}/${jobName}`);
-  return handler(data);
+  const { [REQUEST_ID_KEY]: requestId, ...payload } = data ?? {};
+  return runWithRequestStore({ requestId }, () => handler(payload));
 };
 
 const getQueue = (queueName) => {
@@ -49,7 +54,10 @@ const runInProcess = (queueName, jobName, data, delay = 0) => {
       await runHandler(queueName, jobName, data);
     } catch (err) {
       logger.error({ err, queueName, jobName }, "Job failed");
-      reportError(err, { job: { queue: queueName, name: jobName } });
+      reportError(err, {
+        job: { queue: queueName, name: jobName },
+        requestId: data?.[REQUEST_ID_KEY],
+      });
     }
   }, delay);
   timer.unref?.();
@@ -58,9 +66,11 @@ const runInProcess = (queueName, jobName, data, delay = 0) => {
 
 // Never throws: a queue problem must not fail the user's request
 const addJob = async (queueName, jobName, data, options = {}) => {
+  const { requestId } = getRequestStore();
+  const jobData = requestId ? { ...data, [REQUEST_ID_KEY]: requestId } : data;
   try {
-    if (!config.redis.isConfigured) return runInProcess(queueName, jobName, data, options.delay);
-    await getQueue(queueName).add(jobName, data, options);
+    if (!config.redis.isConfigured) return runInProcess(queueName, jobName, jobData, options.delay);
+    await getQueue(queueName).add(jobName, jobData, options);
   } catch (err) {
     logger.error({ err, queueName, jobName }, "Could not queue job");
   }
@@ -126,7 +136,10 @@ const startWorkers = () => {
       );
       // Report once, when the last retry has failed
       if (job && job.attemptsMade >= (job.opts.attempts ?? 1))
-        reportError(err, { job: { queue: queueName, name: job.name } });
+        reportError(err, {
+          job: { queue: queueName, name: job.name },
+          requestId: job.data?.[REQUEST_ID_KEY],
+        });
     });
     workers.push(worker);
   });

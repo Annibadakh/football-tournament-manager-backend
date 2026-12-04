@@ -14,6 +14,19 @@ router.post(
   authController.register,
 );
 router.post("/login", authLimiter, validate({ body: schemas.loginSchema }), authController.login);
+// Second sign-in step for admin roles (code emailed after the password step)
+router.post(
+  "/two-factor",
+  authLimiter,
+  validate({ body: schemas.twoFactorSchema }),
+  authController.completeTwoFactor,
+);
+router.post(
+  "/two-factor-otp",
+  authLimiter,
+  validate({ body: schemas.twoFactorResendSchema }),
+  authController.resendTwoFactorCode,
+);
 router.post("/refresh", validate({ body: schemas.refreshSchema }), authController.refresh);
 router.post("/logout", validate({ body: schemas.refreshSchema }), authController.logout);
 router.post("/logout-all", authenticate, authController.logoutAll);

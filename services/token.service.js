@@ -66,7 +66,8 @@ const rotateRefreshToken = async (rawToken, context) => {
     if (existing.revokedAt) return { isValid: false, reusedFamilyId: existing.familyId };
 
     const user = await userRepository.findUserById(existing.userId, { transaction });
-    if (!user || user.accountStatus === ACCOUNT_STATUS.BLOCKED) return { isValid: false };
+    if (!user || [ACCOUNT_STATUS.BLOCKED, ACCOUNT_STATUS.DELETED].includes(user.accountStatus))
+      return { isValid: false };
 
     const { token, record } = await issueRefreshToken(
       { userId: user.id, familyId: existing.familyId, context },

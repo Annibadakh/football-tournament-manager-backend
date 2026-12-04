@@ -1,5 +1,6 @@
 // Phase 9: home feed (location, sections, fallbacks) and CMS (targeting, scheduling, ads, counts)
 import { createRequire } from "node:module";
+import { signIn } from "./lib/signIn.mjs";
 
 process.env.REDIS_URL ??= "redis://127.0.0.1:6379";
 const backend = createRequire(new URL("../../package.json", import.meta.url));
@@ -27,8 +28,7 @@ const call = async (method, path, { body, token, redirect } = {}) => {
   });
   return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
 };
-const login = async (email, password) =>
-  (await call("POST", "/auth/login", { body: { email, password } })).body.data.accessToken;
+const login = async (email, password) => (await signIn(email, password)).body.data.accessToken;
 const run = Date.now().toString().slice(-6);
 // Dates relative to today (India time), so the suite works on any day
 const day = (offset) =>

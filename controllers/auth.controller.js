@@ -1,11 +1,17 @@
 const config = require("../config/env");
 const authService = require("../services/auth.service");
 const tokenService = require("../services/token.service");
+const twoFactorService = require("../services/twoFactor.service");
 const userService = require("../services/user.service");
 const ApiError = require("../utils/ApiError");
 const { sendSuccess } = require("../utils/apiResponse");
 const { getClientContext } = require("../utils/requestContext");
-const { CLIENT_PLATFORM, REFRESH_COOKIE } = require("../constants/auth.constants");
+const {
+  CLIENT_PLATFORM,
+  REFRESH_COOKIE,
+  TRUSTED_DEVICE_COOKIE,
+  TWO_FACTOR,
+} = require("../constants/auth.constants");
 const { HTTP_STATUS } = require("../constants/common.constants");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -17,19 +23,38 @@ const refreshCookieOptions = () => ({
   path: REFRESH_COOKIE.PATH,
 });
 
-// Web keeps the refresh token in an httpOnly cookie; apps get it in the body for secure storage
-const sendSession = async (req, res, { user, session }, { message, status = HTTP_STATUS.OK }) => {
+const deviceCookieOptions = () => ({
+  httpOnly: true,
+  secure: config.auth.cookieSecure,
+  sameSite: config.auth.cookieSameSite,
+  path: TRUSTED_DEVICE_COOKIE.PATH,
+});
+
+// Web keeps the refresh (and remembered-device) token in httpOnly cookies; apps get them in the body
+const sendSession = async (
+  req,
+  res,
+  { user, session, deviceToken = null },
+  { message, status = HTTP_STATUS.OK },
+) => {
   const isWeb = getClientContext(req).platform === CLIENT_PLATFORM.WEB;
   if (isWeb) {
     res.cookie(REFRESH_COOKIE.NAME, session.refreshToken, {
       ...refreshCookieOptions(),
       maxAge: config.auth.refreshTokenTtlDays * DAY_MS,
     });
+    if (deviceToken) {
+      res.cookie(TRUSTED_DEVICE_COOKIE.NAME, deviceToken, {
+        ...deviceCookieOptions(),
+        maxAge: TWO_FACTOR.TRUSTED_DEVICE_DAYS * DAY_MS,
+      });
+    }
   }
   const data = {
     user: await userService.getMyProfile(user.id),
     accessToken: session.accessToken,
     ...(!isWeb && { refreshToken: session.refreshToken }),
+    ...(!isWeb && deviceToken && { deviceToken }),
   };
   return sendSuccess(res, { data, message, status });
 };
@@ -46,8 +71,35 @@ const register = async (req, res) => {
 };
 
 const login = async (req, res) => {
-  const result = await authService.login(req.validated.body, getClientContext(req));
+  const deviceToken = req.cookies?.[TRUSTED_DEVICE_COOKIE.NAME] ?? req.validated.body.deviceToken;
+  const result = await authService.login(
+    { ...req.validated.body, deviceToken },
+    getClientContext(req),
+  );
+  if (result.challenge) {
+    return sendSuccess(res, {
+      data: result.challenge,
+      message: `Enter the sign-in code we sent to ${result.challenge.maskedEmail}`,
+    });
+  }
   return sendSession(req, res, result, { message: "Logged in successfully" });
+};
+
+const completeTwoFactor = async (req, res) => {
+  const result = await authService.completeTwoFactorLogin(
+    {
+      challengeToken: req.validated.body.challengeToken,
+      otp: req.validated.body.otp,
+      rememberThisDevice: req.validated.body.rememberDevice,
+    },
+    getClientContext(req),
+  );
+  return sendSession(req, res, result, { message: "Logged in successfully" });
+};
+
+const resendTwoFactorCode = async (req, res) => {
+  const { maskedEmail } = await twoFactorService.resendCode(req.validated.body.challengeToken);
+  return sendSuccess(res, { message: `A new code was sent to ${maskedEmail}` });
 };
 
 const refresh = async (req, res) => {
@@ -65,7 +117,9 @@ const logout = async (req, res) => {
 
 const logoutAll = async (req, res) => {
   await tokenService.revokeAllSessions(req.user.id);
+  await twoFactorService.forgetDevices(req.user.id);
   res.clearCookie(REFRESH_COOKIE.NAME, refreshCookieOptions());
+  res.clearCookie(TRUSTED_DEVICE_COOKIE.NAME, deviceCookieOptions());
   return sendSuccess(res, { message: "Logged out from all devices" });
 };
 
@@ -97,6 +151,8 @@ const resetPassword = async (req, res) => {
 module.exports = {
   register,
   login,
+  completeTwoFactor,
+  resendTwoFactorCode,
   refresh,
   logout,
   logoutAll,

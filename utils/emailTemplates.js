@@ -47,6 +47,42 @@ const passwordResetOtp = ({ fullName, code, ttlMinutes }) => ({
   text: `Your Maidaan password reset code is ${code}. It expires in ${ttlMinutes} minutes.`,
 });
 
+const loginTwoFactorOtp = ({ fullName, code, ttlMinutes }) => ({
+  subject: `${code} is your Maidaan sign-in code`,
+  html: layout(
+    "Your sign-in code",
+    `<p>Hi ${escapeHtml(fullName)},</p><p>Use this code to finish signing in:</p>${otpBlock(code)}<p>It expires in ${ttlMinutes} minutes. If you didn't try to sign in, change your password.</p>`,
+  ),
+  text: `Your Maidaan sign-in code is ${code}. It expires in ${ttlMinutes} minutes. If you didn't try to sign in, change your password.`,
+});
+
+const accountLocked = ({ fullName, lockMinutes, resetUrl }) => ({
+  subject: "Someone tried to sign in to your Maidaan account",
+  html: layout(
+    "Sign-in attempts blocked",
+    `<p>Hi ${escapeHtml(fullName)},</p><p>There were several sign-in attempts with a wrong password, so we locked your account for ${lockMinutes} minutes.</p><p>If this wasn't you, reset your password now.</p>${buttonBlock(resetUrl, "Reset my password")}`,
+  ),
+  text: `There were several sign-in attempts with a wrong password, so your Maidaan account is locked for ${lockMinutes} minutes. If this wasn't you, reset your password: ${resetUrl}`,
+});
+
+const accountDeleted = ({ fullName }) => ({
+  subject: "Your Maidaan account has been deleted",
+  html: layout(
+    "Account deleted",
+    `<p>Hi ${escapeHtml(fullName)},</p><p>As you asked, we deleted your Maidaan account and removed your personal details. Match results and awards from tournaments you played stay, shown as "Deleted player".</p><p>You can create a new account any time with this email.</p>`,
+  ),
+  text: `As you asked, we deleted your Maidaan account and removed your personal details. Match results and awards stay, shown as "Deleted player". You can create a new account any time with this email.`,
+});
+
+const deletionRequestRejected = ({ fullName, note }) => ({
+  subject: "About your Maidaan account deletion request",
+  html: layout(
+    "Deletion request not completed",
+    `<p>Hi ${escapeHtml(fullName)},</p><p>We couldn't delete your account yet.</p>${note ? `<p><b>Reason:</b> ${escapeHtml(note)}</p>` : ""}<p>You can send a new request from your profile once this is resolved.</p>`,
+  ),
+  text: `We couldn't delete your Maidaan account yet.${note ? ` Reason: ${note}` : ""} You can send a new request from your profile once this is resolved.`,
+});
+
 const accountSetupInvite = ({ fullName, inviterName, roleLabel, url, ttlDays }) => ({
   subject: "You're invited to Maidaan",
   html: layout(
@@ -144,6 +180,10 @@ module.exports = {
   notificationEmail,
   emailVerificationOtp,
   passwordResetOtp,
+  loginTwoFactorOtp,
+  accountLocked,
+  accountDeleted,
+  deletionRequestRejected,
   accountSetupInvite,
   teamInvite,
   staffInvite,

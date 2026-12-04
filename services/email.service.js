@@ -3,6 +3,7 @@ const config = require("../config/env");
 const logger = require("../config/logger");
 const { addJob, registerHandler } = require("../jobs/queue");
 const { QUEUE, JOB, EMAIL_PRIORITY } = require("../constants/job.constants");
+const { EXTERNAL_TIMEOUT_MS } = require("../constants/common.constants");
 
 // Without SMTP settings (local dev, tests) emails are written to the log instead of sent
 const transporter = config.mail.isConfigured
@@ -11,6 +12,10 @@ const transporter = config.mail.isConfigured
       port: config.mail.port,
       secure: config.mail.secure,
       auth: { user: config.mail.user, pass: config.mail.pass },
+      // A failed send is retried by the queue, so give up quickly instead of hanging a worker
+      connectionTimeout: EXTERNAL_TIMEOUT_MS.SMTP_CONNECT,
+      greetingTimeout: EXTERNAL_TIMEOUT_MS.SMTP_CONNECT,
+      socketTimeout: EXTERNAL_TIMEOUT_MS.SMTP_SOCKET,
     })
   : null;
 

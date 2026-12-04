@@ -5,7 +5,7 @@ const { sequelize } = require("../models");
 const userRepository = require("../repositories/user.repository");
 const { hashPassword } = require("../services/password.service");
 const { emailField, fullNameField, passwordField } = require("../validations/user.schema");
-const { ACCOUNT_ROLE, ACCOUNT_STATUS } = require("../constants/user.constants");
+const { ACCOUNT_ROLE, ACCOUNT_STATUS, TERMS_VERSION } = require("../constants/user.constants");
 
 const inputSchema = z.object({
   fullName: fullNameField,
@@ -69,9 +69,12 @@ const run = async () => {
       accountRole: ACCOUNT_ROLE.SUPERADMIN,
       accountStatus: ACCOUNT_STATUS.VERIFIED,
       emailVerifiedAt: new Date(),
+      // Whoever runs this script is the platform owner and accepts the current terms
+      termsAcceptedAt: new Date(),
+      termsVersion: TERMS_VERSION,
     });
     process.stdout.write(
-      `Superadmin ${parsed.data.email} created. Add a mobile number from the profile page.\n`,
+      `Superadmin ${parsed.data.email} created. Signing in sends a 6-digit code to this email, so check email works first. Add a mobile number from the profile page.\n`,
     );
   } finally {
     prompter.close();

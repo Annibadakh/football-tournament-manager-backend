@@ -8,6 +8,8 @@ const acceptInviteSchema = z.object({
   fullName: fullNameField.optional(),
   password: passwordField.optional(),
   phone: phoneField.optional(),
+  // Required when the invite sets up the account (checked in the service)
+  acceptTerms: z.boolean().optional(),
 });
 
 module.exports = { inviteTokenParamSchema, acceptInviteSchema };

@@ -27,6 +27,10 @@ const findUserByIdWithPositions = (id, { transaction } = {}) =>
 const findUserByEmail = (email, { transaction, withPassword = false } = {}) =>
   (withPassword ? User.scope("withPassword") : User).findOne({ where: { email }, transaction });
 
+// Row lock for counters that parallel requests update (failed logins)
+const findUserByIdForUpdate = (id, { transaction }) =>
+  User.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
+
 const findUserByIdWithPassword = (id, { transaction } = {}) =>
   User.scope("withPassword").findByPk(id, { transaction });
 
@@ -99,6 +103,7 @@ module.exports = {
   findUserByIdWithPositions,
   findUserByEmail,
   findUserByIdWithPassword,
+  findUserByIdForUpdate,
   findUserByPhone,
   createUser,
   updateUser,

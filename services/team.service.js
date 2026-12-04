@@ -1,4 +1,6 @@
 const { sequelize } = require("../models");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const config = require("../config/env");
 const matchRepository = require("../repositories/match.repository");
 const paymentRepository = require("../repositories/payment.repository");
@@ -256,6 +258,17 @@ const addTeam = async (
     const setupUrl = inviteService.needsAccountSetup(captainUser)
       ? await inviteService.createAccountSetupInvite(captainUser, actor, { transaction })
       : null;
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.TEAM_ADDED,
+        entityType: AUDIT_ENTITY.TEAM,
+        entityUuid: team.uuid,
+        tournamentId: tournament.id,
+        summary: `Added team ${name} (captain ${captainUser.fullName}) to ${tournament.name}`,
+      },
+      { transaction },
+    );
     return { team, captainUser, setupUrl };
   });
 
@@ -374,6 +387,16 @@ const reviewTeamRequest = async (actor, teamUuid, { decision, reason }) => {
         { transaction },
       );
       await releaseTeam(team, TEAM_STATUS.REJECTED, actor, { transaction });
+      await auditTeam(
+        actor,
+        AUDIT_ACTION.TEAM_REQUEST_REVIEWED,
+        team,
+        `Rejected the request of ${team.name}`,
+        {
+          transaction,
+          details: { decision, reason: reason ?? null },
+        },
+      );
       return { team, isApproved: false };
     }
 
@@ -384,6 +407,16 @@ const reviewTeamRequest = async (actor, teamUuid, { decision, reason }) => {
       team,
       { ...reviewFields, status, ...confirmationFields(status, actor) },
       { transaction },
+    );
+    await auditTeam(
+      actor,
+      AUDIT_ACTION.TEAM_REQUEST_REVIEWED,
+      team,
+      `Approved the request of ${team.name}`,
+      {
+        transaction,
+        details: { decision },
+      },
     );
     return { team, isApproved: true };
   });
@@ -419,6 +452,21 @@ const reviewTeamRequest = async (actor, teamUuid, { decision, reason }) => {
   });
   return getTeamForViewer(actor, teamUuid);
 };
+
+// Team-level audit entry; the team's tournament is loaded by findTeamForManager
+const auditTeam = (actor, action, team, summary, { transaction, details } = {}) =>
+  auditService.recordAction(
+    {
+      actor,
+      action,
+      entityType: AUDIT_ENTITY.TEAM,
+      entityUuid: team.uuid,
+      tournamentId: team.tournamentId,
+      summary,
+      details,
+    },
+    { transaction },
+  );
 
 const lockErrors = (team, members) => {
   const { minSquadSize, maxSquadSize } = team.tournament;
@@ -457,6 +505,12 @@ const setTeamLock = async (actor, teamUuid, { isLocked }) => {
     lockedAt: isLocked ? new Date() : null,
     lockedBy: isLocked ? actor.id : null,
   });
+  await auditTeam(
+    actor,
+    AUDIT_ACTION.TEAM_LOCK_CHANGED,
+    team,
+    `${isLocked ? "Locked" : "Unlocked"} the squad of ${team.name}`,
+  );
   return getTeamForViewer(actor, teamUuid);
 };
 
@@ -487,6 +541,15 @@ const removeTeam = async (actor, teamUuid) => {
         "Fixtures are already set for this tournament, so teams can't be removed. Delete the fixtures first.",
       );
     await releaseTeam(team, TEAM_STATUS.REMOVED, actor, { transaction });
+    await auditTeam(
+      actor,
+      AUDIT_ACTION.TEAM_REMOVED,
+      team,
+      `Removed ${team.name} from ${team.tournament.name}`,
+      {
+        transaction,
+      },
+    );
   });
 };
 

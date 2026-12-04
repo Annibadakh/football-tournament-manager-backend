@@ -1,5 +1,7 @@
 // Groups, fixture generation for every format, and public fixture reads
 const { sequelize } = require("../models");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const matchRepository = require("../repositories/match.repository");
 const teamRepository = require("../repositories/team.repository");
 const tournamentRepository = require("../repositories/tournament.repository");
@@ -339,6 +341,18 @@ const generateFixtures = async (actor, tournamentId, { legs, thirdPlace, replace
         transaction,
       );
     }
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.FIXTURES_GENERATED,
+        entityType: AUDIT_ENTITY.TOURNAMENT,
+        entityUuid: tournament.uuid,
+        tournamentId: tournament.id,
+        summary: `${replace ? "Regenerated" : "Generated"} fixtures for ${tournament.name}`,
+        details: { teams: eligible.length, legs: legs ?? null, thirdPlace: thirdPlace ?? null },
+      },
+      { transaction },
+    );
   });
 
   // One "fixtures are out" notification, so scheduling here stays silent
@@ -352,6 +366,17 @@ const deleteFixtures = async (actor, tournamentId) => {
   await sequelize.transaction(async (transaction) => {
     await assertNoStartedMatches(tournament, { transaction });
     await matchRepository.deleteMatches(tournament.id, { transaction });
+    await auditService.recordAction(
+      {
+        actor,
+        action: AUDIT_ACTION.FIXTURES_DELETED,
+        entityType: AUDIT_ENTITY.TOURNAMENT,
+        entityUuid: tournament.uuid,
+        tournamentId: tournament.id,
+        summary: `Deleted all fixtures of ${tournament.name}`,
+      },
+      { transaction },
+    );
   });
   return null;
 };

@@ -42,6 +42,15 @@ module.exports = (sequelize) => {
       bio: { type: DataTypes.STRING(500), allowNull: true },
       photoKey: { type: DataTypes.STRING(255), allowNull: true },
       lastLoginAt: { type: DataTypes.DATE, allowNull: true },
+      // Consent (DPDP Act): which version of the privacy policy + terms was accepted, and when
+      termsAcceptedAt: { type: DataTypes.DATE, allowNull: true },
+      termsVersion: { type: DataTypes.TINYINT.UNSIGNED, allowNull: true },
+      // Per-account lockout after repeated failed passwords
+      failedLoginCount: { type: DataTypes.TINYINT.UNSIGNED, allowNull: false, defaultValue: 0 },
+      failedLoginFirstAt: { type: DataTypes.DATE, allowNull: true },
+      lockedUntil: { type: DataTypes.DATE, allowNull: true },
+      // Set when an approved deletion request removed the personal data
+      anonymizedAt: { type: DataTypes.DATE, allowNull: true },
       emailMatchUpdates: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       emailTeamUpdates: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
       emailAwardUpdates: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },

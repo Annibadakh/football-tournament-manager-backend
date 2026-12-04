@@ -27,9 +27,19 @@ describe("GET /api/v1/health", () => {
     expect(res.status).toBe(503);
     expect(res.body).toEqual({
       success: false,
-      message: "Database is not reachable",
+      message: "Database not reachable",
       code: "SERVICE_UNAVAILABLE",
     });
+  });
+
+  it("liveness answers without touching the database", async () => {
+    const ping = vi.spyOn(healthRepository, "pingDatabase").mockRejectedValue(new Error("down"));
+
+    const res = await request(app).get("/api/v1/health/live");
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.status).toBe("ok");
+    expect(ping).not.toHaveBeenCalled();
   });
 });
 

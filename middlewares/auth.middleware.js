@@ -22,7 +22,7 @@ const authenticate = async (req, res, next) => {
   }
 
   const user = await userRepository.findUserByUuid(payload.sub);
-  if (!user) return next(ApiError.unauthorized());
+  if (!user || user.accountStatus === ACCOUNT_STATUS.DELETED) return next(ApiError.unauthorized());
   if (user.accountStatus === ACCOUNT_STATUS.BLOCKED) {
     return next(ApiError.forbidden("Your account has been blocked. Please contact support."));
   }
@@ -38,7 +38,11 @@ const optionalAuthenticate = async (req, res, next) => {
   try {
     const payload = tokenService.verifyAccessToken(token);
     const user = await userRepository.findUserByUuid(payload.sub);
-    if (user && user.accountStatus !== ACCOUNT_STATUS.BLOCKED) req.user = user;
+    const isUsable =
+      user &&
+      user.accountStatus !== ACCOUNT_STATUS.BLOCKED &&
+      user.accountStatus !== ACCOUNT_STATUS.DELETED;
+    if (isUsable) req.user = user;
   } catch {
     // An expired token on a public page just means "anonymous"
   }

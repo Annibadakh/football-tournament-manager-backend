@@ -11,6 +11,8 @@ const refreshTokenRepository = require("../repositories/refreshToken.repository"
 const otpRepository = require("../repositories/otp.repository");
 const inviteRepository = require("../repositories/invite.repository");
 const notificationRepository = require("../repositories/notification.repository");
+const trustedDeviceRepository = require("../repositories/trustedDevice.repository");
+const auditRepository = require("../repositories/audit.repository");
 const { MATCH_PERIOD } = require("../constants/match.constants");
 
 afterEach(() => {
@@ -122,8 +124,21 @@ describe("nightly cleanup", () => {
     const otps = vi.spyOn(otpRepository, "deleteOtpsCreatedBefore").mockResolvedValue(3);
     const invites = vi.spyOn(inviteRepository, "deleteFinishedInvites").mockResolvedValue(1);
     const notes = vi.spyOn(notificationRepository, "deleteOlderThan").mockResolvedValue(4);
+    const devices = vi
+      .spyOn(trustedDeviceRepository, "deleteExpiredTrustedDevices")
+      .mockResolvedValue(5);
+    const audits = vi.spyOn(auditRepository, "deleteAuditLogsBefore").mockResolvedValue(6);
     const removed = await maintenance.runCleanup({ now });
-    expect(removed).toEqual({ sessions: 2, otps: 3, invites: 1, notifications: 4 });
+    expect(removed).toEqual({
+      sessions: 2,
+      otps: 3,
+      invites: 1,
+      notifications: 4,
+      trustedDevices: 5,
+      auditLogs: 6,
+    });
+    expect(devices.mock.calls[0][0]).toEqual(now);
+    expect(audits.mock.calls[0][0]).toEqual(new Date(now - 730 * day));
     expect(sessions.mock.calls[0][0]).toEqual(new Date(now - 30 * day));
     expect(otps.mock.calls[0][0]).toEqual(new Date(now - 7 * day));
     expect(invites.mock.calls[0][0]).toEqual(new Date(now - 90 * day));

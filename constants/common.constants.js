@@ -8,6 +8,8 @@ const ERROR_CODES = Object.freeze({
   // Logged in, but email/phone verification must finish first
   VERIFICATION_REQUIRED: "VERIFICATION_REQUIRED",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
+  // Too many failed passwords: the account is locked for a while
+  ACCOUNT_LOCKED: "ACCOUNT_LOCKED",
   INTERNAL_ERROR: "INTERNAL_ERROR",
 });
 
@@ -20,10 +22,20 @@ const HTTP_STATUS = Object.freeze({
   FORBIDDEN: 403,
   NOT_FOUND: 404,
   CONFLICT: 409,
+  LOCKED: 423,
   PAYLOAD_TOO_LARGE: 413,
   TOO_MANY_REQUESTS: 429,
   INTERNAL_SERVER_ERROR: 500,
   SERVICE_UNAVAILABLE: 503,
+});
+
+// Outside services must answer within these limits so a slow provider can't hang requests or jobs
+const EXTERNAL_TIMEOUT_MS = Object.freeze({
+  PAYMENTS: 15000,
+  STORAGE_CONNECT: 3000,
+  STORAGE_REQUEST: 15000,
+  SMTP_CONNECT: 10000,
+  SMTP_SOCKET: 20000,
 });
 
 const PAGINATION = Object.freeze({
@@ -54,6 +66,7 @@ const REQUEST_BODY_LIMIT = "100kb";
 const API_PREFIX = "/api/v1";
 
 module.exports = {
+  EXTERNAL_TIMEOUT_MS,
   ERROR_CODES,
   HTTP_STATUS,
   PAGINATION,

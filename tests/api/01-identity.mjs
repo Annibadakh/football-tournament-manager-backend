@@ -1,5 +1,6 @@
 // End-to-end Phase 1 API flow against a running server (MySQL + local S3)
 import fs from "node:fs";
+import { signIn } from "./lib/signIn.mjs";
 const API = process.env.API_URL ?? "http://localhost:5055/api/v1";
 const LOG = process.env.API_LOG ?? "/tmp/maidaan-api.log";
 const results = [];
@@ -37,7 +38,7 @@ const phone = String(9000000000 + Math.floor(Math.random() * 99999999)).slice(0,
 
 // 1. Register
 let r = await call("POST", "/auth/register", {
-  body: { fullName: "Aniket B", email, password: "Pass1234" },
+  body: { acceptTerms: true, fullName: "Aniket B", email, password: "Pass1234" },
 });
 check(
   "register 201 + pending + access token + refresh cookie",
@@ -51,7 +52,9 @@ check("refresh token not in body for web", r.body.data.refreshToken === undefine
 let token = r.body.data.accessToken,
   cookie = r.cookie;
 
-r = await call("POST", "/auth/register", { body: { fullName: "X", email, password: "short" } });
+r = await call("POST", "/auth/register", {
+  body: { acceptTerms: true, fullName: "X", email, password: "short" },
+});
 check(
   "register validation errors",
   r.status === 400 && r.body.errors.length >= 2,
@@ -209,8 +212,14 @@ const memberToken = r.body.data.accessToken;
 r = await call("POST", "/auth/login", {
   body: { email: "owner@maidaan.test", password: "Owner1234" },
 });
+check(
+  "superadmin password step asks for the emailed code",
+  r.status === 200 && r.body.data.twoFactorRequired && !r.body.data.accessToken,
+  JSON.stringify(r.body),
+);
+r = await signIn("owner@maidaan.test", "Owner1234");
 const superToken = r.body.data.accessToken;
-check("superadmin login", r.status === 200 && r.body.data.user.accountRole === 1);
+check("superadmin login (second step)", r.status === 200 && r.body.data.user.accountRole === 1);
 r = await call("GET", "/users", { token: memberToken });
 check("member cannot list users", r.status === 403);
 const adminEmail = `admin${Date.now()}@maidaan.test`;
@@ -240,7 +249,7 @@ check(
   JSON.stringify(r.body),
 );
 r = await call("POST", `/invites/${inviteToken}/acceptance`, {
-  body: { password: "Admin1234", phone },
+  body: { acceptTerms: true, password: "Admin1234", phone },
 });
 check(
   "phone already used by another account -> 409",
@@ -248,7 +257,7 @@ check(
 );
 const adminPhone = String(Number(phone) + 1).slice(0, 10);
 r = await call("POST", `/invites/${inviteToken}/acceptance`, {
-  body: { password: "Admin1234", phone: adminPhone },
+  body: { acceptTerms: true, password: "Admin1234", phone: adminPhone },
 });
 check(
   "accept invite -> verified admin, logged in",
@@ -308,7 +317,7 @@ check("unblock restores verified", r.status === 200 && r.body.data.accountStatus
 
 // 11. Sign up over a verified email
 r = await call("POST", "/auth/register", {
-  body: { fullName: "Again", email, password: "Pass1234" },
+  body: { acceptTerms: true, fullName: "Again", email, password: "Pass1234" },
 });
 check("register with verified email -> 409", r.status === 409);
 

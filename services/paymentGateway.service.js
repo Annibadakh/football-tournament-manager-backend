@@ -3,6 +3,7 @@ const Razorpay = require("razorpay");
 const config = require("../config/env");
 const logger = require("../config/logger");
 const ApiError = require("../utils/ApiError");
+const { EXTERNAL_TIMEOUT_MS } = require("../constants/common.constants");
 
 const { keyId, keySecret, webhookSecret, apiUrl } = config.payments;
 
@@ -15,6 +16,8 @@ const getClient = () => {
   }
   if (!client) {
     client = new Razorpay({ key_id: keyId, key_secret: keySecret });
+    // The SDK has no timeout of its own; its HTTP client is axios
+    client.api.rq.defaults.timeout = EXTERNAL_TIMEOUT_MS.PAYMENTS;
     // Local mock gateway for development/tests only (blocked in production by env validation)
     if (apiUrl) client.api.rq.defaults.baseURL = apiUrl;
   }

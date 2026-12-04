@@ -1,5 +1,7 @@
 // Home page content: posters, announcements and sponsored cards (admins), served by location
 const config = require("../config/env");
+const auditService = require("./audit.service");
+const { AUDIT_ACTION, AUDIT_ENTITY } = require("../constants/audit.constants");
 const { sequelize } = require("../models");
 const cmsRepository = require("../repositories/cms.repository");
 const placeRepository = require("../repositories/place.repository");
@@ -194,6 +196,25 @@ const listItems = async ({ kind, status, page = 1, pageSize = 20 }) => {
 
 const getItem = async (uuid) => presentWithTotals(await loadItem(uuid));
 
+const CMS_KIND_NAME = {
+  [CMS_KIND.POSTER]: "poster",
+  [CMS_KIND.ANNOUNCEMENT]: "announcement",
+  [CMS_KIND.AD]: "ad",
+};
+
+const auditCmsItem = (actor, action, item, verb, { transaction, details } = {}) =>
+  auditService.recordAction(
+    {
+      actor,
+      action,
+      entityType: AUDIT_ENTITY.CMS_ITEM,
+      entityUuid: item.uuid,
+      summary: `${verb} home ${CMS_KIND_NAME[item.kind] ?? "item"} "${item.title}"`,
+      details,
+    },
+    { transaction },
+  );
+
 const createItem = async (actor, input) => {
   const link = await resolveLink(input.link, input.kind);
   const fields = {
@@ -218,6 +239,7 @@ const createItem = async (actor, input) => {
       { transaction },
     );
     await cmsRepository.replaceTargets(created.id, targets, { transaction });
+    await auditCmsItem(actor, AUDIT_ACTION.CMS_ITEM_CREATED, created, "Created", { transaction });
     return created;
   });
   await refreshHome();
@@ -249,13 +271,19 @@ const updateItem = async (actor, uuid, input) => {
   await sequelize.transaction(async (transaction) => {
     await cmsRepository.updateItem(item, { ...changes, updatedBy: actor.id }, { transaction });
     if (targets) await cmsRepository.replaceTargets(item.id, targets, { transaction });
+    await auditCmsItem(actor, AUDIT_ACTION.CMS_ITEM_UPDATED, item, "Edited", {
+      transaction,
+      details: { fields: Object.keys(input) },
+    });
   });
   await refreshHome();
   return getItem(uuid);
 };
 
-const deleteItem = async (uuid) => {
-  await cmsRepository.deleteItem(await loadItem(uuid));
+const deleteItem = async (actor, uuid) => {
+  const item = await loadItem(uuid);
+  await cmsRepository.deleteItem(item);
+  await auditCmsItem(actor, AUDIT_ACTION.CMS_ITEM_DELETED, item, "Deleted");
   await refreshHome();
   return null;
 };
