@@ -175,6 +175,13 @@ const createMatchPlayer = (ctx) => {
     const kickoff = match.scheduledAt;
     const homeTeam = await models.Team.findByPk(match.homeTeamId);
     const awayTeam = await models.Team.findByPk(match.awayTeamId);
+    // Notifications from this match (result, card notices) belong to its final whistle
+    const fullLength = 2 * settingsOf(tournament, gameFormat).halfMinutes + BREAK_MINUTES + 5;
+    ctx.jobs.setClock(
+      ["walkover", "forfeit", "cancelled"].includes(outcome)
+        ? kickoff
+        : new Date(kickoff.getTime() + fullLength * time.MINUTE),
+    );
 
     if (["walkover", "forfeit"].includes(outcome)) {
       const winner = random.chance(0.5) ? homeTeam : awayTeam;

@@ -1,6 +1,6 @@
 # Demo & test seed data (plan)
 
-Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–8 done.
+Status: **In progress**. Decisions confirmed 2026-12-03. Steps 1–9 done.
 Goal: one command fills a **non-production** database with realistic Indian football data that shows **every state, mode and edge case** of Maidaan, for manual testing and demos. It's built and checked **step by step**, one module at a time.
 
 ## How it works (proposed)
@@ -92,7 +92,7 @@ Online paid (Razorpay ids + receipt, 2.36% convenience fee), online started but 
 6. Live matches, events, logs, card notices: **done** (7 matches live right now, one in every period of the clock: Pimpri Turf Masters on all 4 grounds (1st half, half-time, 2nd half, full time), the Maharashtra Open 2nd semi-final rescheduled by the organizer and in extra time, and both Bengaluru 7s semi-finals in extra time (2nd half, and the break). Pimpri also has 4 results from earlier this evening and its next round kicking off in about 45 minutes. Every time is set from the moment the seed runs, so the app's own clock shows the planned minute. Also fixed for step 5: the seed now runs in UTC like the database (raw updates had shifted backdated times by 5½ h), and match timing uses the game format's default half length)
 7. Streams: **done** (16 streams through the app's stream service, by the media operator or the organizer: Bengaluru 7s has the opening ceremony and 3 group matches as replays, both semi-finals live (one with embedding off), and the final and closing show coming up; Deccan Champions Cup has every ceremony and knockout match as a replay. The links are placeholders in `scripts/demo/data/streams.js` (players show "Video unavailable"): paste your own YouTube links there and re-run to make them play. The seed never calls YouTube)
 8. Awards: **done** (57 automatic awards from the app's own calculation for the 6 completed tournaments (champion, runner-up, third place, group winners, Golden Boot, most assists, most Player of the Match; ties share), and 9 organizer awards through the award service, picked from the results: Best Goalkeeper from the champions, Fair Play for the team with the fewest cards, youngest player, a defender, and one handed out mid-tournament in Bengaluru 7s. Delhi Winter 5s is now a 6-team group league so group-winner awards exist. Also fixed for step 5: a goal planned for a player who was already sent off now goes to a teammate, so forced draws stay level)
-9. Notifications
+9. Notifications: **done** (about 5,000 in-app notifications, all written by the app's own notification handlers: the notification jobs the app queued during the earlier steps (fixtures, results, card notices, cancellations, the reschedule, the reopened result, awards) are recorded instead of dropped and replayed at the moment they happened; the team side (requests and decisions, captains added, squad and staff invites and answers, payments, kick-off reminders) goes through `notify()` with the app's wording. Older ones mostly read, recent ones mostly unread; nothing older than the 90-day limit. Nothing is emailed)
 10. Home content (CMS) + stats
 11. Login sheet + docs (`06-setup-guide.md`)
 

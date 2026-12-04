@@ -109,6 +109,8 @@ const run = async (ctx) => {
             // Kicked off a few minutes after the time on the fixture
             const scheduledAt = floorTo(kickoff, 5);
             if (reschedule) {
+              // Called off on the original evening (waterlogged ground), moved to tonight
+              ctx.jobs.setClock(new Date(match.scheduledAt.getTime() - 30 * time.MINUTE));
               await matchSchedule.updateMatch(organizerUser, match.uuid, { scheduledAt });
             } else {
               await match.update({ scheduledAt });

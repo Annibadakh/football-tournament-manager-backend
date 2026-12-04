@@ -47,6 +47,7 @@ const run = async (ctx) => {
   for (const { def, tournament, organizer } of completed) {
     // The organizer completes it on the last day (an admin did, if the organizer was blocked)
     const fresh = await Tournament.findByPk(tournament.id);
+    ctx.jobs.setClock(time.at(def.dates.end, "22:30"));
     const completedBy = def.createdBy === "owner" ? ctx.users.personas.owner.user : organizer;
     totals.automatic += await awardService.recalculateAutomaticAwards(fresh, completedBy.id);
     const at = time.at(def.dates.end, "22:30");
@@ -119,12 +120,13 @@ const run = async (ctx) => {
       const input = { title: spec.title };
       if (winner.userId) input.playerId = (await User.findByPk(winner.userId)).uuid;
       else input.teamId = (await models.Team.findByPk(winner.teamId)).uuid;
-      const award = await awardService.createCustomAward(organizerUser, tournament.uuid, input);
       // Added the morning after the final (or during the event)
       const at = time.at(
         spec.dayOffset !== undefined ? def.dates.start + spec.dayOffset : def.dates.end + 1,
         `${String(random.int(9, 12)).padStart(2, "0")}:${random.pick(["00", "15", "30", "45"])}`,
       );
+      ctx.jobs.setClock(at);
+      const award = await awardService.createCustomAward(organizerUser, tournament.uuid, input);
       await q("UPDATE awards SET created_at = ?, updated_at = ? WHERE uuid = ?", [
         at,
         at,

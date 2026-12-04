@@ -72,6 +72,8 @@ const run = async (ctx) => {
         qualifiersPerGroup: plan.qualifiers,
       });
     }
+    // Fixtures go out two evenings before the first match
+    ctx.jobs.setClock(time.at(def.dates.start - 2, "20:00"));
     await fixtureService.generateFixtures(organizerUser, tournament.uuid, {
       legs: plan.legs ?? 1,
       thirdPlace: Boolean(plan.thirdPlace),
@@ -153,6 +155,8 @@ const run = async (ctx) => {
     if (reopenMatch) {
       const admin = await models.User.findByPk(personas.admin.user.id);
       const since = new Date();
+      const correctedAt = new Date(reopenMatch.scheduledAt.getTime() + 20 * time.HOUR);
+      ctx.jobs.setClock(correctedAt);
       await live.reopenResult(admin, reopenMatch.uuid, { reason: REOPEN_REASON });
       await live.undoLastEvent(scorer, reopenMatch.uuid).catch(() => null);
       const fresh = await Match.findByPk(reopenMatch.id);
@@ -165,7 +169,6 @@ const run = async (ctx) => {
         minute: 2 * settings.halfMinutes - 2,
       });
       await live.declareResult(scorer, reopenMatch.uuid, {});
-      const correctedAt = new Date(reopenMatch.scheduledAt.getTime() + 20 * time.HOUR);
       await ctx.sequelize.query(
         "UPDATE match_logs SET created_at = ? WHERE match_id = ? AND created_at >= ?",
         { replacements: [correctedAt, reopenMatch.id, since] },
@@ -184,6 +187,7 @@ const run = async (ctx) => {
       const rest = await Match.findAll({
         where: { tournamentId: tournament.id, status: MATCH_STATUS.SCHEDULED },
       });
+      ctx.jobs.setClock(time.at(def.dates.start + 2, "09:00"));
       for (const match of rest) await live.cancelMatch(organizerUser, match.uuid);
       await ctx.sequelize.query(
         "UPDATE matches SET ended_at = ?, updated_at = ? WHERE tournament_id = ? AND status = ?",

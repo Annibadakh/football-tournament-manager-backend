@@ -16,7 +16,14 @@ process.env.TZ = "UTC";
 // switch off SMTP before the config loads, and replace the job queue before any service loads
 process.env.SMTP_HOST = "";
 process.env.REDIS_URL = "";
-require("../../jobs/queue").addJob = async () => {};
+const demoJobs = require("./lib/jobs");
+const queue = require("../../jobs/queue");
+const registerHandler = queue.registerHandler;
+queue.addJob = async (...args) => demoJobs.record(...args);
+queue.registerHandler = (queueName, jobName, handler) => {
+  demoJobs.handlers[`${queueName}/${jobName}`] = handler;
+  return registerHandler(queueName, jobName, handler);
+};
 
 const { assertSafeTarget } = require("./lib/guard");
 const { createRandom } = require("./lib/random");
@@ -32,6 +39,7 @@ const STEPS = [
   require("./steps/07-live"),
   require("./steps/08-streams"),
   require("./steps/09-awards"),
+  require("./steps/10-notifications"),
 ];
 
 const argValue = (flag) => {
@@ -57,7 +65,7 @@ const run = async () => {
   const random = createRandom();
   // The app's fixture helpers shuffle with Math.random: seed it too so runs repeat
   Math.random = random.next;
-  const ctx = { models, sequelize: models.sequelize, random, time };
+  const ctx = { models, sequelize: models.sequelize, random, time, jobs: demoJobs };
   try {
     for (const step of STEPS) {
       const started = Date.now();
