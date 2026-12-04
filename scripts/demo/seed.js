@@ -41,6 +41,8 @@ const STEPS = [
   require("./steps/09-awards"),
   require("./steps/10-notifications"),
   require("./steps/11-account-safety"),
+  require("./steps/12-cms"),
+  require("./steps/13-login-sheet"),
 ];
 
 const argValue = (flag) => {

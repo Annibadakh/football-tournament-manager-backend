@@ -62,3 +62,6 @@ uploads/
 
 # Deploy environment files (secrets)
 deploy/.env.*
+
+# Demo seed output (login sheet changes on every run)
+scripts/demo/output/

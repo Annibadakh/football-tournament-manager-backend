@@ -170,6 +170,24 @@ npm run dev
 
 ---
 
+## 8. Demo data (optional, local or staging only)
+
+Instead of step 7, fill the database with a complete, realistic demo: 21 tournaments in every status and format across 17 cities, about 120 teams, payments, about 140 matches (7 of them live right now, one in every period), streams, awards, notifications and home content. Details: [plans/demo-seed-data.md](./plans/demo-seed-data.md).
+
+```bash
+npm run db:seed:demo -- --reset
+```
+
+- **It wipes the database** and rebuilds it (`db:sync` + `db:data`), then seeds. It refuses to run with `NODE_ENV=production`, on a database whose name contains `prod`, with `DB_SSL_RDS` set, or on a non-local host unless you add `--allow-remote`.
+- Takes a few minutes. `--until <step>` stops after a step (`places`, `accounts`, `tournaments`, `teams`, `payments`, `matches`, `live`, `streams`, `awards`, `notifications`, `account-safety`, `cms`, `login-sheet`).
+- **No emails or background jobs run** while seeding, even with SMTP or Redis configured. Notifications are written by the app's own handlers.
+- Dates are relative to the moment it runs. **Re-run it shortly before a demo** so live matches are live and "upcoming" is upcoming.
+- **Login sheet:** `scripts/demo/output/login-sheet.md` (re-written on every run, not committed). It lists every account with what to look at, links to the live matches and every tournament, and pending invite links that open without logging in. Every account's password is `Demo@1234`, and the emails (`@maidaan.demo`) are fake. The superadmin, admins and organizers sign in in two steps: with SMTP off, the API prints the 6-digit code in its console (`sign-in code is NNNNNN`); tick "remember this device" to skip it for 30 days.
+- **Streams** use placeholder YouTube links. Put your own in `scripts/demo/data/streams.js` and re-run to make them play.
+- **Home posters** reference images in the admin's upload folder. Without S3 configured they show no image; with S3, upload images under the keys shown in the admin's CMS screen.
+
+---
+
 ## Troubleshooting
 | Symptom | Fix |
 |---|---|
