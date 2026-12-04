@@ -31,6 +31,7 @@ const STEPS = [
   require("./steps/06-matches"),
   require("./steps/07-live"),
   require("./steps/08-streams"),
+  require("./steps/09-awards"),
 ];
 
 const argValue = (flag) => {

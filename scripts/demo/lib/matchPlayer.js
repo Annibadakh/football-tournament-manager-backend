@@ -136,8 +136,16 @@ const createMatchPlayer = (ctx) => {
     planned.sort((a, b) => a.minute - b.minute);
 
     const sentOff = new Set();
-    const send = async (e) => {
-      if (sentOff.has(e.player.userId)) return;
+    const send = async (input) => {
+      let e = input;
+      if (sentOff.has(e.player.userId)) {
+        // A sent-off player can't score: the goal goes to a teammate still on the pitch, so
+        // planned scores (and forced draws) hold. Their bookings are simply dropped.
+        const isGoal = [MATCH_EVENT_TYPE.GOAL, MATCH_EVENT_TYPE.OWN_GOAL].includes(e.type);
+        const onPitch = squads[e.side].filter((m) => !sentOff.has(m.userId));
+        if (!isGoal || !onPitch.length) return;
+        e = { ...e, player: random.pick(onPitch), assist: null };
+      }
       try {
         await liveService.addEvent(actor, match.uuid, {
           type: e.type,

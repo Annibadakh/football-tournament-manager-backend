@@ -115,7 +115,7 @@ const TEAM_PLANS = {
   ongoingKerala: { count: 8, status: "CONFIRMED", locked: true },
   completedKolkata: { count: 5, status: "CONFIRMED", locked: true },
   completedBlockedOrganizer: {
-    count: 4,
+    count: 6,
     status: "CONFIRMED",
     locked: true,
     captains: { 1: "guest" },

@@ -36,7 +36,7 @@ const PLANS = {
   completedOld: { outcomes: { 4: "walkover" } },
   completedGroups: { groups: 2, qualifiers: 2, thirdPlace: true, outcomes: { 13: "penalties" } },
   completedKolkata: {},
-  completedBlockedOrganizer: {},
+  completedBlockedOrganizer: { groups: 2 },
   cancelledOngoing: { maxPlayed: 4, outcomes: { 0: "tie" }, cancelRest: true },
 };
 
