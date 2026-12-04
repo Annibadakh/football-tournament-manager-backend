@@ -40,6 +40,7 @@ const STEPS = [
   require("./steps/08-streams"),
   require("./steps/09-awards"),
   require("./steps/10-notifications"),
+  require("./steps/11-account-safety"),
 ];
 
 const argValue = (flag) => {

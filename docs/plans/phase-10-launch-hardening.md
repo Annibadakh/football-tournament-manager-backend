@@ -1,16 +1,16 @@
 # Phase 10: Launch hardening (module plan)
 
-Status: **Draft: decisions needed** (2026-12-04). From the production-readiness check (Project Playbook, section 14).
+Status: **Decided, in progress** (2026-12-04): backend + API suites done; frontend, CI/ops and docs next. From the production-readiness check (Project Playbook, section 14).
 Goal: close the gaps that must be fixed before real users and real money: privacy, account security, admin accountability, resilience of outside calls, and proof that the main flows work and hold up under load.
 
 ## Scope
 | # | Item | Backend | Frontend | Ops / docs |
 |---|---|---|---|---|
-| 27 | **Privacy (DPDP Act 2023)** | Consent stored on the account; "delete my account" with a grace period, then personal data removed; retention rules in the nightly cleanup | Privacy policy + terms pages, consent checkbox at sign-up and claim, "accept updated terms" prompt, delete-account flow in profile | Retention table in the docs |
-| 3 | **Account protection** | Lock an account after repeated failed logins (per account, on top of the per-IP limit); two-factor login for admin roles; "new sign-in" security email | Lock message, second-step code screen | |
+| 27 | **Privacy (DPDP Act 2023)** | Consent stored on the account; "delete my account" request decided by an admin, then personal data removed; retention rules in the nightly cleanup | Privacy policy + terms pages, consent checkbox at sign-up and claim, "accept updated terms" prompt, delete-account flow in profile | Retention table in the docs |
+| 3 | **Account protection** | Lock an account after repeated failed logins (per account, on top of the per-IP limit); emailed 2-step sign-in for superadmin, admin and organizer; lock email to the owner | Lock message, second-step code screen | |
 | 6 | **Admin audit log** | `audit_logs` table written in the same transaction as the action (roles, organizers, tournaments, staff, team approval/lock, payments, results reopened, CMS) | "Audit log" page for the superadmin (filters by person, action, date) | |
 | 8 | **Timeouts on outside calls** | Explicit timeouts for Razorpay, S3 and SMTP; request id carried into queue jobs | | |
-| 9 | **Readiness check** | `/health` (alive) + `/health/ready` (database **and** Redis) | | Caddy / deploy script use readiness |
+| 9 | **Readiness check** | `/health` = readiness (database **and** Redis, 503 if either is down); `/health/live` = liveness (process up) | | Docker HEALTHCHECK uses liveness; deploy script and Caddy use readiness |
 | 4 | **Dependency safety** | | | Dependabot (npm + GitHub Actions, weekly, grouped minor/patch) and `npm audit --audit-level=high` in CI, both repos |
 | 22 | **End-to-end browser tests** | | Playwright tests for the critical flows, run in CI against a real API | |
 | 17 | **Load test** | | | k6 scripts for live match page, home feed, tournament list, login; run against staging (not CI) with targets |
@@ -19,26 +19,33 @@ Goal: close the gaps that must be fixed before real users and real money: privac
 
 Not in this phase (Grow stage): secrets manager, feature flags, cursor pagination, CDN, pre-commit hooks, OpenAPI, multi-language, zero-downtime deploys.
 
-## Proposed details (to confirm)
-- **Lockout**: 5 failed passwords in 15 minutes → account locked for 15 minutes, email to the owner ("someone tried to sign in"); a password reset unlocks it. The response never says whether the email exists.
-- **Two-factor (admins)**: superadmin and admin sign in with password + a 6-digit code (method to decide). "Remember this device for 30 days".
-- **Account deletion**: request → 14-day grace (cancel by signing in) → personal data removed: name becomes "Deleted player", email/phone/photo/bio/date of birth/city cleared, sessions and positions removed. Match events, results and awards stay (tournament history stays correct) but no longer link to a profile. Blocked while the person is a captain of a team in an ongoing tournament or the organizer of an active tournament. Guests can be removed by an admin on request.
-- **Consent**: `terms_accepted_at` + `terms_version` on users. Sign-up and guest claim require the checkbox. When the terms version changes, signed-in users see an "accept to continue" screen.
-- **Retention** (nightly cleanup): sessions 30 days after expiry, OTPs 7 days, finished invites 90 days, notifications 90 days (as now); audit log 2 years; match logs kept (part of results); payments and receipts 8 years (Indian accounting records); deleted accounts anonymised after the grace period.
+## Decisions (confirmed 2026-12-04)
+| Topic | Decision |
+|---|---|
+| Account lock | 5 wrong passwords within 15 minutes → locked 15 minutes (HTTP 423 `ACCOUNT_LOCKED`), the owner is emailed; a password reset unlocks it. Unknown emails get the same generic 401 |
+| 2-step sign-in | **Emailed 6-digit code** for **superadmin, admin and organizer** (members stay one step). Code lasts 10 minutes, the challenge token 10 minutes; "remember this device" for 30 days (httpOnly cookie on web, `deviceToken` in the body for apps). A password reset, password change or "log out everywhere" forgets remembered devices |
+| Account deletion | **Request → an admin decides** (no automatic grace period). Admins handle members; only the superadmin handles admins; the superadmin can't be deleted from the app. Approval is refused while the person organizes an active tournament or captains a team in one. Approved: name becomes "Deleted player", email replaced with a dead unique address (the real one is free to sign up again), phone/photo/bio/date of birth/city/positions/notifications/codes/sessions removed; goals, cards, results and awards stay. The person is emailed either way |
+| Consent | `terms_accepted_at` + `terms_version` (current version 1). Sign-up and invite account setup require the checkbox; when the version goes up, signed-in users see "accept to continue" (`PUT /me/terms-acceptance`) |
+| Legal pages | Privacy policy and terms drafted by Claude, reviewed by the owner before launch |
+| Retention | Nightly cleanup: sessions 30 days after expiry, codes 7 days, finished invites 90 days, notifications 90 days, remembered devices once expired, audit log 2 years. Payments and receipts kept 8 years; match logs kept |
+| Audit log | `audit_logs`, written in the same transaction as the change where there is one. Superadmin page with filters (person, tournament, action, dates) |
+| E2E tests | Playwright, about 6 critical flows in CI: sign-up → verify → team request → pay (mock) → organizer confirms → live scoring → public page; admin 2-step sign-in; account lock |
+| Load test | k6 against staging by hand: 500 live-match viewers + 200 browsing, p95 < 300 ms, errors < 1 %, on the 2 GB server |
 
 ## Impact on data already in the repo (checked 2026-12-04)
-What the repos insert today:
-| Source | What it inserts | Change needed |
+| Source | What it inserts | Change made |
 |---|---|---|
 | `data-scripts/0001–0004` (places SRID, positions, categories, rule book) | Master data | **None**. Already-run scripts are never edited |
-| `tests/api/bootstrap.mjs` | Test superadmin + organizer (`*@maidaan.test`), refused in production | **Yes**: set `termsAcceptedAt`/`termsVersion`; the superadmin needs the second login step: the suites read the code from the API log like the other emailed codes (if email codes are chosen) |
-| `scripts/createSuperadmin.js` | The real superadmin | **Yes**: record terms acceptance; with an authenticator app, print the setup step |
-| `tests/api/*.mjs` (11 suites) | Their own users, tournaments, teams with unique names | **Yes**: sign-up and claim calls send the consent field; superadmin/admin logins do the second step; new suite `10-hardening` |
-| `utils/samplePlaces.js` | Development-only stand-in for Google Places (no DB rows until used) | None |
-| `tests/api/mocks/mock-services.cjs` | Fake Razorpay + YouTube for tests | None |
-| `.env` | Not in git (only `.env.example`) | Add the new settings to `.env.example` |
+| `tests/api/bootstrap.mjs` | Test superadmin + organizer (`*@maidaan.test`), refused in production | Sets `termsAcceptedAt` / `termsVersion`. Both accounts now sign in in two steps |
+| `tests/api/lib/signIn.mjs` (new) | — | Shared sign-in for the suites: does the second step by reading the code from the API log, like the other emailed codes |
+| `tests/api/01–09` | Their own users, tournaments, teams | Sign-up and invite account setup send `acceptTerms: true`; logins go through `signIn()`; the guest-setup check now expects 3 missing fields (password, phone, terms) |
+| `tests/api/10-hardening.mjs` (new) | Its own members | 45 checks: health, consent, lock, 2-step (web cookie + app token), deletion requests, audit log |
+| `scripts/createSuperadmin.js` | The real superadmin | Records terms acceptance; tells you sign-in needs a working email |
+| `scripts/demo/` (demo seed) | ~380 demo users, 21 tournaments, … | New step `11-account-safety`: terms for everyone who signed up, `terms.old@` / `locked@` / `leaving@` personas, deletion requests in every status (one completed through the app → "Deleted player"), backdated audit history. Demo admins and organizers read their sign-in code in the API console. Details in `demo-seed-data.md` |
+| `utils/samplePlaces.js`, `tests/api/mocks/` | Dev stand-ins | None |
+| `.env` | Not in git | New settings go in `.env.example` |
 
-Existing databases (dev, staging): one new data script, `20261204-0001-terms-acceptance`, marks accounts created before this phase as "terms not yet accepted" so they see the accept screen once (nothing else to backfill: the new columns and tables are added by `db:sync`).
+Existing databases (dev, staging): `db:sync` adds the new columns and tables. **No data script needed**: an empty `terms_version` already means "not accepted yet", so existing accounts see the accept screen once after their next sign-in.
 
 ## Tests
 Unit: lockout counting and unlock, two-factor step, deletion rules and anonymisation, consent version check, audit entries, retention cleanup. API suite `10-hardening`. Playwright: sign-up → verify → register team → pay (mock) → organizer confirms → live scoring → public page. Browser checks: new pages on desktop and phone, light and dark.
